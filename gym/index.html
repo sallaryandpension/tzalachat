@@ -164,6 +164,10 @@ body.nav-on .topbar > .btn.ghost:first-child { display: none; }
 /* rest timer */
 #timerbar { position: fixed; inset: auto 0 0 0; z-index: 8; background: var(--ink); color: var(--bg); padding-bottom: env(safe-area-inset-bottom, 0px); box-shadow: var(--shadow-lg); }
 body.nav-on #timerbar { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); padding-bottom: 0; }
+#timerbar .tb-adj { min-width: 46px; min-height: var(--tap); padding: 0 6px; font-weight: 800; font-family: var(--f-display); font-variant-numeric: tabular-nums; }
+body #timerbar .in { gap: 4px; }
+#timerbar .btn.icon { width: 40px; }
+@media (max-width: 420px) { body #timerbar .in .t { font-size: 1.6rem; min-width: 4.4ch; } }
 body.nav-on .wrap { padding-bottom: 210px; }
 .memo-field { display: flex; flex-direction: column; gap: 6px; }
 .memo-field label { font-weight: 600; font-size: .9rem; }
@@ -846,12 +850,17 @@ function drawTimerBar() {
   if (!T || S.view !== 'log') { bar.hidden = true; bar.replaceChildren(); return; }
   bar.hidden = false; bar.classList.toggle('done', T.done);
   const toggle = () => { if (T.running) { T.acc = tElapsed(); T.running = false; bgAudio(false); } else { audioOn(); T.base = Date.now(); T.running = true; if (T.total) bgAudio(true); } drawTimerBar(); };
-  const restart = () => { audioOn(); T.acc = 0; T.base = Date.now(); T.running = true; T.done = false; if (T.total) bgAudio(true); drawTimerBar(); };
+  const restart = () => { audioOn(); if (T.orig) T.total = T.orig; T.acc = 0; T.base = Date.now(); T.running = true; T.done = false; if (T.total) bgAudio(true); drawTimerBar(); };
+  // Take 30 seconds off (or add 30) for this rest only; at zero the rest simply ends.
+  const adjust = d => { T.orig = T.orig || T.total; T.total = Math.max(Math.ceil(tElapsed() / 1000), T.total + d); drawTimerBar(); };
+  const canAdjust = T.total && !T.done;
   bar.replaceChildren(
     T.total ? h('div', { class: 'track' }, h('i', { id: 'tb-fill' })) : null,
     h('div', { class: 'in' },
       h('div', { class: 'grow' }, h('div', { class: 'small' }, T.done ? 'זמן המנוחה נגמר' : (T.total ? 'מנוחה' : 'סטופר')), h('div', null, h('b', null, h('bdi', null, T.label)))),
       h('div', { class: 't', id: 'tb-time' }, ''),
+      canAdjust ? h('button', { class: 'btn tb-adj', type: 'button', 'aria-label': 'פחות 30 שניות', onclick: () => adjust(-30) }, h('bdi', null, '−30')) : null,
+      canAdjust ? h('button', { class: 'btn tb-adj', type: 'button', 'aria-label': 'עוד 30 שניות', onclick: () => adjust(30) }, h('bdi', null, '+30')) : null,
       T.done ? null : h('button', { class: 'btn icon', type: 'button', 'aria-label': T.running ? 'השהה' : 'המשך', onclick: toggle }, icon(T.running ? 'pause' : 'play')),
       h('button', { class: 'btn icon', type: 'button', 'aria-label': 'התחל מחדש', onclick: restart }, icon('again')),
       h('button', { class: 'btn icon', type: 'button', 'aria-label': 'סגור טיימר', onclick: stopTimer }, icon('x'))));
