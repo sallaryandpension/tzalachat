@@ -1463,12 +1463,8 @@ function renderHome() {
    and alert when the rest ends, even while the person logs food between sets. Website, main user only. */
 let liveAlerted = 0, liveTick = null, liveAC = null;
 document.addEventListener('pointerdown', () => { try { liveAC = liveAC || new (window.AudioContext || window.webkitAudioContext)(); if (liveAC.state === 'suspended') liveAC.resume(); } catch (e) { /* no audio */ } }, { passive: true });
-function liveBeep() {
+function liveBeep() {   // vibration only (no sound, by request)
   try { if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 250]); } catch (e) { /* ignore */ }
-  if (!liveAC) return;
-  [0, .35, .7].forEach(t => { const o = liveAC.createOscillator(), g = liveAC.createGain(), at = liveAC.currentTime + t;
-    o.frequency.value = 880; g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.35, at + .02); g.gain.exponentialRampToValueAtTime(.0001, at + .28);
-    o.connect(g).connect(liveAC.destination); o.start(at); o.stop(at + .3); });
 }
 function liveNotify(label) {
   try {
@@ -1490,7 +1486,7 @@ function updateLiveBar() {
   else if (r && r.end > now) { const s = Math.ceil((r.end - now) / 1000); main = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); sub = 'מנוחה · ' + (r.label || ''); }
   else if (r && r.end) {
     done = now - r.end < 60000; main = done ? 'המנוחה נגמרה' : 'אימון פעיל'; sub = done ? (r.label || '') : 'חזרה לאימון';
-    if (liveAlerted !== r.end && now - r.end < 30000) { liveAlerted = r.end; liveBeep(); if (document.visibilityState !== 'visible') liveNotify(r.label); }
+    if (liveAlerted !== r.end && now - r.end < 30000) { liveAlerted = r.end; liveBeep(); liveNotify(r.label); }
   } else { main = 'אימון פעיל'; sub = `${g.items.length} תרגילים · חזרה לאימון`; }
   el.classList.toggle('done', done);
   el.setAttribute('aria-label', `${main}, ${sub}. מעבר ליומן הכושר`);
