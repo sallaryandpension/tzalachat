@@ -166,6 +166,8 @@ body.nav-on .topbar > .btn.ghost:first-child { display: none; }
 body.nav-on #timerbar { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); padding-bottom: 0; }
 #timerbar .tb-adj { min-width: 46px; min-height: var(--tap); padding: 0 6px; font-weight: 800; font-family: var(--f-display); font-variant-numeric: tabular-nums; }
 body #timerbar .in { gap: 4px; }
+.nt-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
+.nt-row span { flex: 1 1 180px; }
 #timerbar .btn.icon { width: 40px; }
 @media (max-width: 420px) { body #timerbar .in .t { font-size: 1.6rem; min-width: 4.4ch; } }
 body.nav-on .wrap { padding-bottom: 210px; }
@@ -748,12 +750,8 @@ function reportText(w) {
 /* ---------- rest timer ---------- */
 let T = null, AC = null;
 function audioOn() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) { AC = null; } }
-function beep() {
+function beep() {   // end of rest: vibration only (no sound, by request)
   try { if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 250]); } catch (e) { /* ignore */ }
-  if (!AC) return;
-  [0, .35, .7].forEach(t => { const o = AC.createOscillator(), g = AC.createGain(), at = AC.currentTime + t;
-    o.frequency.value = 880; g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.35, at + .02); g.gain.exponentialRampToValueAtTime(.0001, at + .28);
-    o.connect(g).connect(AC.destination); o.start(at); o.stop(at + .3); });
 }
 // A note box that saves as you type (notes go into reports).
 function memoField(id, label, value, onSave, placeholder) {
@@ -828,15 +826,36 @@ function bgBeep() {
 function askNotify() {
   try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch (e) { /* not available */ }
 }
-function notifyRestDone(label) {
+// Sent at every rest end, also while the app is on screen. Resolves to 'ok' or the reason it could not show.
+async function notifyRestDone(label, title = 'זמן המנוחה נגמר') {
   try {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    if (document.visibilityState === 'visible' && document.hasFocus()) return;   // on screen already: the sound, vibration and red bar are enough
-    const title = 'זמן המנוחה נגמר', opts = { body: label ? 'אפשר להתחיל את הסט הבא: ' + label : 'אפשר להתחיל את הסט הבא', tag: 'rest-timer', renotify: true,
-      vibrate: [250, 120, 250, 120, 250], icon: 'icon-192.png', badge: 'icon-192.png', lang: 'he', dir: 'rtl' };
-    if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification(title, opts)).catch(() => {});
-    else new Notification(title, opts);   // desktop browsers without the service worker
-  } catch (e) { /* notifications refused here */ }
+    if (!('Notification' in window)) return 'no-support';
+    if (Notification.permission !== 'granted') return Notification.permission;   // 'default' (never asked) or 'denied'
+    const opts = { body: label ? 'אפשר להתחיל את הסט הבא: ' + label : 'אפשר להתחיל את הסט הבא', tag: 'rest-timer', renotify: true,
+      vibrate: [250, 120, 250, 120, 250], icon: 'icon-192.png', badge: 'icon-192.png', lang: 'he', dir: 'rtl', requireInteraction: false };
+    // Android only shows notifications through the service worker; desktop can also use the page's own constructor.
+    const reg = navigator.serviceWorker ? (await navigator.serviceWorker.getRegistration()) : null;
+    if (reg) { await reg.showNotification(title, opts); return 'ok'; }
+    new Notification(title, opts); return 'ok';
+  } catch (e) { return 'error: ' + (e && e.message || e); }
+}
+function notifyLabel(st) {
+  return st === 'granted' ? 'התראות מאושרות' : st === 'denied' ? 'ההתראות חסומות. צריך לאשר אותן בהגדרות הטלפון: הגדרות ← אפליקציות ← Chrome (או צלחת) ← התראות, וגם בהגדרות האתר ב-Chrome.'
+    : st === 'default' ? 'עוד לא אישרת התראות.' : 'הדפדפן הזה לא תומך בהתראות. באנדרואיד, פתחו את האפליקציה מהאתר ב-Chrome או מהסמל שהותקן.';
+}
+// A test button next to the timer options: approve, then send a beep and a notification now.
+function notifyPanel() {
+  const st = 'Notification' in window ? Notification.permission : 'none';
+  const out = h('span', { class: 'small', role: 'status' }, notifyLabel(st));
+  const test = async () => {
+    audioOn(); beep();
+    let p = 'Notification' in window ? Notification.permission : 'none';
+    if (p === 'default') { try { p = await Notification.requestPermission(); } catch (e) { /* ignore */ } }
+    const r = await notifyRestDone('', 'בדיקת התראה');
+    out.textContent = r === 'ok' ? 'נשלחה התראת בדיקה. אם לא הופיעה למעלה במסך, ההתראות של Chrome או של צלחת כבויות בהגדרות הטלפון.' : notifyLabel(p) + (r.startsWith('error') ? ' (' + r + ')' : '');
+    if (r === 'ok') render();
+  };
+  return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'));
 }
 // Wake up exactly when the rest ends, not on the next 250 ms tick (background pages tick rarely).
 let endTO = null;
@@ -874,7 +893,7 @@ function tick() {
   const el = $('#tb-time'), e = tElapsed();
   if (T.total) {
     const left = T.total * 1000 - e;
-    if (left <= 0 && !T.done) { T.done = true; T.running = false; T.acc = T.total * 1000; beep(); bgBeep(); notifyRestDone(T.label); drawTimerBar(); $('#sr').textContent = 'זמן המנוחה נגמר: ' + T.label; return; }
+    if (left <= 0 && !T.done) { T.done = true; T.running = false; T.acc = T.total * 1000; beep(); bgAudio(false); notifyRestDone(T.label); drawTimerBar(); $('#sr').textContent = 'זמן המנוחה נגמר: ' + T.label; return; }
     if (el) el.textContent = clock(left + 999);
     const f = $('#tb-fill'); if (f) f.style.width = Math.min(100, e / (T.total * 10)) + '%';
   } else if (el) el.textContent = clock(e);
@@ -1090,7 +1109,7 @@ function renderExercise(it, idx) {
       h('button', { type: 'button', class: 'chip', 'aria-pressed': String(custom), 'aria-expanded': String(S.customOpen === it.uid),
         onclick: () => { S.customOpen = S.customOpen === it.uid ? null : it.uid; render(); requestAnimationFrame(() => { const f = document.getElementById('ct-' + it.uid); if (f) f.focus(); }); } },
         custom ? 'זמן אחר · ' + secLabel(cur) : 'זמן אחר'));
-    card.append(chips);
+    card.append(chips, notifyPanel());
     if (S.customOpen === it.uid) {
       const inp = h('input', { id: 'ct-' + it.uid, type: 'text', inputmode: 'decimal', dir: 'ltr', value: custom ? secLabel(cur).replace(' שנ׳', '') : '', placeholder: '2:30', 'aria-describedby': 'cth-' + it.uid, autocomplete: 'off' });
       const err = h('span', { class: 'ct-err', role: 'alert' });
