@@ -163,6 +163,15 @@ body.nav-on .topbar > .btn.ghost:first-child { display: none; }
 
 /* rest timer */
 #timerbar { position: fixed; inset: auto 0 0 0; z-index: 8; background: var(--ink); color: var(--bg); padding-bottom: env(safe-area-inset-bottom, 0px); box-shadow: var(--shadow-lg); }
+body.nav-on #timerbar { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); padding-bottom: 0; }
+body.nav-on .wrap { padding-bottom: 210px; }
+.memo-field { display: flex; flex-direction: column; gap: 6px; }
+.memo-field label { font-weight: 600; font-size: .9rem; }
+.memo { width: 100%; box-sizing: border-box; font: inherit; font-size: .95rem; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); color: var(--ink); resize: vertical; }
+.memo:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.memo-box { background: var(--surface-2); border-inline-start: 3px solid var(--accent); border-radius: 8px; padding: 8px 10px; font-size: .9rem; white-space: pre-wrap; }
+.ex-order { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.ord { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); color: var(--accent); font-weight: 800; font-family: var(--f-display); }
 #timerbar .in { max-width: 640px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 #timerbar .t { font: 800 2rem var(--f-display); font-variant-numeric: tabular-nums; direction: ltr; min-width: 5.2ch; text-align: center; }
 #timerbar .grow { flex: 1; min-width: 0; }
@@ -511,6 +520,7 @@ const ICON = {
   plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2.5v3M16 2.5v3M8 11h8M8 15h5"/></svg>',
   chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg>',
   plate: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="16" cy="16" r="12.5"/><path d="M16 8.5a7.5 7.5 0 0 1 7.5 7.5H16z" fill="currentColor" stroke="none"/><circle cx="16" cy="16" r="7.5" stroke-width="1.6" opacity=".5"/></svg>',
+  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h10l4 4v12H5zM14 4v5h5M8 13h8M8 17h5"/></svg>',
   swap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4L3 8l4 4M3 8h13M17 20l4-4-4-4M21 16H8"/></svg>',
   lift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 12h18M6 8v8M9 6v12M15 6v12M18 8v8"/></svg>'
 };
@@ -558,6 +568,7 @@ function readDocs(docs) {
   }
   S.history = hist.filter(validWorkout).sort((a, b) => b.start - a.start);
   S.current = cur && validWorkout(cur) ? clone(cur) : null;
+  restoreRest();
 }
 /* Website build: email + password accounts (the same accounts as the צלחת site). Rows: users/<uid>/docs/gym-… */
 const cloudCol = () => FS.collection('users').doc(CLOUD_USER.uid).collection('docs');
@@ -611,7 +622,7 @@ function useLocal() {
   mode = 'local';
   try {
     const o = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
-    if (o) { S.history = (o.history || []).filter(validWorkout).sort((a, b) => b.start - a.start); S.current = validWorkout(o.current) ? o.current : null; S.plan = o.plan && Array.isArray(o.plan.days) ? o.plan : null; S.settings = { prog: !!(o.settings && o.settings.prog), equip: (o.settings && o.settings.equip) || null }; }
+    if (o) { S.history = (o.history || []).filter(validWorkout).sort((a, b) => b.start - a.start); S.current = validWorkout(o.current) ? o.current : null; S.plan = o.plan && Array.isArray(o.plan.days) ? o.plan : null; S.settings = { prog: !!(o.settings && o.settings.prog), equip: (o.settings && o.settings.equip) || null }; restoreRest(); }
   } catch (e) { /* storage blocked: start empty */ }
   S.loaded = true; render();
 }
@@ -686,7 +697,7 @@ function addSet(item) {
 }
 function finishWorkout() {
   const prog = !!S.current.prog;
-  const items = S.current.items.map(it => ({ key: it.key, he: it.he, en: it.en, cat: it.cat, tsec: it.tsec || 0,
+  const items = S.current.items.map(it => ({ key: it.key, he: it.he, en: it.en, cat: it.cat, tsec: it.tsec || 0, ...(it.memo ? { memo: it.memo } : {}),
     sets: it.sets.filter(s => !prog || s.done || s.e).map(s => { const o = { w: num(s.w), r: num(s.r) }; if (prog && s.ot) { o.ot = s.ot; o.ow = s.ow || 0; } if (s.c > 0) o.c = s.c; const sec = Math.round(swMs(s) / 1000); if (sec > 0) o.sec = sec; return o; })
       .filter(s => (s.r > 0) || (s.w > 0)).map(s => ({ ...s, w: s.w > 0 ? s.w : 0, r: s.r > 0 ? s.r : 0 })) }))
     .filter(it => it.sets.length);
@@ -696,6 +707,7 @@ function finishWorkout() {
   }
   const w = { start: S.current.start, end: Date.now(), items };
   if (prog) w.prog = true;
+  if (S.current.memo) w.memo = S.current.memo;
   const day = S.current.day;
   if (day) { w.day = day.name; if (S.plan && S.plan.days.length) { S.plan.next = (day.idx + 1) % S.plan.days.length; savePlan(true); } }
   S.history = [w, ...S.history.filter(x => x.start !== w.start)].sort((a, b) => b.start - a.start);
@@ -724,7 +736,8 @@ const setText = s => (s.w > 0 ? `${fmtN(s.w)} ק״ג × ${fmtN(s.r)}` : `${fmtN(
 function reportText(w) {
   const st = stats(w), lines = [`אימון – ${dayFmt.format(w.start)}`, `${timeFmt.format(w.start)}–${timeFmt.format(w.end)} (${minutes(w.end - w.start)})`,
     `${st.ex} תרגילים · ${st.sets} סטים · ${st.reps} חזרות · נפח ${st.vol.toLocaleString('he-IL')} ק״ג`, ''];
-  for (const it of w.items) { lines.push(exName(it) + (it.en && it.he ? ` (${it.he})` : '')); it.sets.forEach((s, i) => lines.push(`  סט ${i + 1}: ${s.w > 0 ? fmtN(s.w) + ' ק״ג, ' : ''}${fmtN(s.r)} חזרות${s.sec > 0 ? ', זמן ' + clock(s.sec * 1000) : ''}`)); }
+  if (w.memo) lines.push('הערות לאימון: ' + w.memo, '');
+  w.items.forEach((it, n) => { lines.push(`${n + 1}. ` + exName(it) + (it.en && it.he ? ` (${it.he})` : '')); if (it.memo) lines.push('  הערה: ' + it.memo); it.sets.forEach((s, i) => lines.push(`  סט ${i + 1}: ${s.w > 0 ? fmtN(s.w) + ' ק״ג, ' : ''}${fmtN(s.r)} חזרות${s.sec > 0 ? ', זמן ' + clock(s.sec * 1000) : ''}`)); });
   return lines.join('\n');
 }
 
@@ -738,14 +751,75 @@ function beep() {
     o.frequency.value = 880; g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.35, at + .02); g.gain.exponentialRampToValueAtTime(.0001, at + .28);
     o.connect(g).connect(AC.destination); o.start(at); o.stop(at + .3); });
 }
+// A note box that saves as you type (notes go into reports).
+function memoField(id, label, value, onSave, placeholder) {
+  const ta = h('textarea', { id, class: 'memo', rows: 2, maxlength: 500, placeholder: placeholder || '' });
+  ta.value = value || '';
+  ta.addEventListener('input', () => onSave(ta.value.trim()));
+  return h('div', { class: 'memo-field' }, h('label', { for: id }, label), ta);
+}
 // Exercise names: English in bold, Hebrew small underneath (exercises typed in by the user have only a Hebrew name).
 const exName = it => it.en || it.he;
 function exTitle(it, tag = 'b') {
   return [h(tag, { class: 'ex-en' }, h('bdi', null, exName(it))), it.en && it.he ? h('span', { class: 'he-sub' }, it.he) : null];
 }
-function startTimer(item, secs) { audioOn(); if (secs) askNotify(); T = { uid: item.uid, label: exName(item), total: secs, acc: 0, base: Date.now(), running: true, done: false }; drawTimerBar(); }
-function stopTimer() { T = null; drawTimerBar(); }
+function startTimer(item, secs) { audioOn(); if (secs) { askNotify(); bgAudio(true); } T = { uid: item.uid, label: exName(item), total: secs, acc: 0, base: Date.now(), running: true, done: false }; drawTimerBar(); }
+function stopTimer() { T = null; bgAudio(false); drawTimerBar(); }
 const tElapsed = () => T.acc + (T.running ? Date.now() - T.base : 0);
+
+/* The rest is kept in the open workout (gym-current), so it survives leaving the page:
+   the צלחת screens show it and alert at its end, and coming back here picks it up again. */
+let restSig = '';
+function syncRest() {
+  if (!S.current) return;
+  let rest = null;
+  if (T && T.total && !T.done) {
+    const left = Math.max(0, T.total * 1000 - tElapsed());
+    rest = T.running ? { uid: T.uid, label: T.label, total: T.total, end: Date.now() + left } : { uid: T.uid, label: T.label, total: T.total, left, paused: true };
+  }
+  const sig = rest ? [rest.uid, rest.total, rest.paused ? 'p' + Math.round(rest.left / 1000) : Math.round(rest.end / 1000)].join('|') : '';
+  if (sig === restSig) return;
+  restSig = sig;
+  if (rest) S.current.rest = rest; else delete S.current.rest;
+  saveCurrent(true);
+}
+function restoreRest() {
+  const r = S.current && S.current.rest; if (!r || T) return;
+  if (r.paused) T = { uid: r.uid, label: r.label, total: r.total, acc: r.total * 1000 - r.left, base: Date.now(), running: false, done: false };
+  else if (r.end > Date.now()) T = { uid: r.uid, label: r.label, total: r.total, acc: 0, base: r.end - r.total * 1000, running: true, done: false };
+  else { delete S.current.rest; return; }
+  restSig = '';
+}
+
+/* Background alert: Android pauses a page in the background, but not one that is playing media.
+   During a rest a near-silent loop plays; at its end a beep plays through the same media channel. */
+const BG = { el: null, quiet: null, beep: null };
+function wavURL(gen, sec, rate = 8000) {
+  const n = Math.floor(sec * rate), buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, rate, true); dv.setUint32(28, rate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, 'data'); dv.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) dv.setInt16(44 + i * 2, Math.max(-32767, Math.min(32767, Math.round(gen(i / rate) * 32767))), true);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+function bgAudio(on) {
+  try {
+    if (!on) { if (BG.el && BG.el.loop) BG.el.pause(); return; }
+    if (!BG.el) {
+      BG.el = new Audio(); BG.el.preload = 'auto';
+      BG.quiet = wavURL(() => (Math.random() - .5) * .0008, 2);   // about -70 dB: inaudible, but counts as playing
+      BG.beep = wavURL(t => (t % .4 < .25 ? Math.sin(2 * Math.PI * 880 * t) * .7 : 0), 1.2);
+    }
+    BG.el.loop = true; BG.el.src = BG.quiet; BG.el.play().catch(() => {});
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: 'מנוחה' + (T && T.label ? ' · ' + T.label : ''), artist: 'יומן כושר' });
+      try { navigator.mediaSession.setActionHandler('pause', () => stopTimer()); } catch (e) { /* not supported */ }
+    }
+  } catch (e) { /* audio not available */ }
+}
+function bgBeep() {
+  try { if (!BG.el) return; BG.el.loop = false; BG.el.src = BG.beep; BG.el.play().catch(() => {}); } catch (e) { /* ignore */ }
+}
 /* A system notification when the rest ends, for when the app is in the background (website / installed app only). */
 function askNotify() {
   try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch (e) { /* not available */ }
@@ -767,12 +841,12 @@ function scheduleEnd() {
   if (T && T.total && T.running && !T.done) endTO = setTimeout(tick, Math.max(0, T.total * 1000 - tElapsed()) + 30);
 }
 function drawTimerBar() {
-  scheduleEnd();
+  scheduleEnd(); syncRest();
   const bar = $('#timerbar');
   if (!T || S.view !== 'log') { bar.hidden = true; bar.replaceChildren(); return; }
   bar.hidden = false; bar.classList.toggle('done', T.done);
-  const toggle = () => { if (T.running) { T.acc = tElapsed(); T.running = false; } else { audioOn(); T.base = Date.now(); T.running = true; } drawTimerBar(); };
-  const restart = () => { audioOn(); T.acc = 0; T.base = Date.now(); T.running = true; T.done = false; drawTimerBar(); };
+  const toggle = () => { if (T.running) { T.acc = tElapsed(); T.running = false; bgAudio(false); } else { audioOn(); T.base = Date.now(); T.running = true; if (T.total) bgAudio(true); } drawTimerBar(); };
+  const restart = () => { audioOn(); T.acc = 0; T.base = Date.now(); T.running = true; T.done = false; if (T.total) bgAudio(true); drawTimerBar(); };
   bar.replaceChildren(
     T.total ? h('div', { class: 'track' }, h('i', { id: 'tb-fill' })) : null,
     h('div', { class: 'in' },
@@ -791,7 +865,7 @@ function tick() {
   const el = $('#tb-time'), e = tElapsed();
   if (T.total) {
     const left = T.total * 1000 - e;
-    if (left <= 0 && !T.done) { T.done = true; T.running = false; T.acc = T.total * 1000; beep(); notifyRestDone(T.label); drawTimerBar(); $('#sr').textContent = 'זמן המנוחה נגמר: ' + T.label; return; }
+    if (left <= 0 && !T.done) { T.done = true; T.running = false; T.acc = T.total * 1000; beep(); bgBeep(); notifyRestDone(T.label); drawTimerBar(); $('#sr').textContent = 'זמן המנוחה נגמר: ' + T.label; return; }
     if (el) el.textContent = clock(left + 999);
     const f = $('#tb-fill'); if (f) f.style.width = Math.min(100, e / (T.total * 10)) + '%';
   } else if (el) el.textContent = clock(e);
@@ -836,13 +910,13 @@ function render() {
   drawTimerBar(); drawNav();
   S.fresh = null;
 }
-/* bottom navigation (hidden during a workout, where the rest timer docks instead) */
+/* bottom navigation, also during a workout (the rest timer docks just above it) */
 function drawNav() {
-  const nav = $('#nav'), on = S.loaded && !S.fatal && !S.needLogin && !(S.view === 'log' && S.current);
+  const nav = $('#nav'), on = S.loaded && !S.fatal && !S.needLogin;
   document.body.classList.toggle('nav-on', on);
   if (!on) { nav.hidden = true; nav.replaceChildren(); return; }
   nav.hidden = false;
-  const cur = S.view === 'report' || S.view === 'log' ? 'home' : S.view;
+  const cur = S.view === 'log' && S.current ? 'live' : S.view === 'report' || S.view === 'log' ? 'home' : S.view;
   const item = (id, label, ic, fn, cls) => h('button', { type: 'button', class: cls || null, 'aria-current': cur === id ? 'page' : null, onclick: fn }, icon(ic), h('span', null, label));
   const items = [];
   // On the website the gym log lives inside the צלחת app: a way back to its entry screen.
@@ -978,6 +1052,7 @@ function renderLog() {
   if (!cur.items.length) out.push(h('div', { class: 'empty' }, h('h3', null, 'היומן ריק'), h('p', null, 'הוסף את התרגיל הראשון באימון.')));
   cur.items.forEach((it, idx) => out.push(renderExercise(it, idx)));
   out.push(h('button', { class: 'btn big add-ex', type: 'button', onclick: () => openPicker() }, icon('plus'), 'הוסף תרגיל'));
+  out.push(h('section', { class: 'card' }, memoField('memo-workout', 'הערות לאימון', cur.memo, v => { cur.memo = v; saveCurrent(); }, 'איך הרגשת, שינה, כאבים, באיזה חדר כושר…')));
   out.push(h('button', { class: 'btn ghost', type: 'button', style: 'align-self:center', onclick: () => dialog('לבטל את האימון?', [h('p', { style: 'margin:0' }, 'מה שרשמת באימון הזה לא יישמר. אימונים קודמים לא ייפגעו.')],
     [{ label: 'בטל אימון', cls: 'danger', fn: cancelWorkout }, { label: 'חזרה ליומן', fn: closeModal }]) }, 'בטל אימון'));
   return out;
@@ -1065,7 +1140,9 @@ function renderExercise(it, idx) {
   if (prog && it.msg) card.append(h('div', { class: 'adapt ' + (it.msg.ok ? 'ok' : 'hard'), role: 'status' }, it.msg.text));
   card.append(sets, h('div', { class: 'ex-actions' },
     h('button', { class: 'btn', type: 'button', onclick: () => addSet(it) }, icon('plus'), 'הוסף סט'),
-    it.tsec > 0 ? h('button', { class: 'btn', type: 'button', onclick: () => { startTimer(it, it.tsec); } }, icon('timer'), 'מנוחה ' + secLabel(it.tsec)) : null));
+    it.tsec > 0 ? h('button', { class: 'btn', type: 'button', onclick: () => { startTimer(it, it.tsec); } }, icon('timer'), 'מנוחה ' + secLabel(it.tsec)) : null,
+    it.memo || S.memoOpen === it.uid ? null : h('button', { class: 'btn ghost', type: 'button', onclick: () => { S.memoOpen = it.uid; render(); requestAnimationFrame(() => { const t = document.getElementById('memo-' + it.uid); if (t) t.focus(); }); } }, icon('note'), 'הערה')));
+  if (it.memo || S.memoOpen === it.uid) card.append(memoField('memo-' + it.uid, 'הערה לתרגיל', it.memo, v => { it.memo = v; saveCurrent(); }, 'למשל: כאב קל בכתף, מכונה 3, אחיזה רחבה'));
   return card;
 }
 function confirmFinish() {
@@ -1942,16 +2019,19 @@ function renderReport() {
     [[st.ex, 'תרגילים'], [st.sets, 'סטים'], [st.reps, 'חזרות'], [st.vol.toLocaleString('he-IL'), 'ק״ג נפח']].map(([v, l]) => h('div', { class: 'stat' }, h('b', null, v), h('span', { class: 'small muted' }, l)))));
   const worked = musclesOfWorkout(w);
   if (worked.length) out.push(h('div', null, h('div', { class: 'label', style: 'margin-bottom:6px' }, 'שרירים שעבדו'), h('div', { class: 'mchips' }, worked.map(n => h('span', null, n)))));
-  for (const it of w.items) {
+  if (w.memo) out.push(h('div', { class: 'memo-box' }, h('b', null, 'הערות לאימון: '), w.memo));
+  out.push(h('div', { class: 'label' }, 'סדר התרגילים'));
+  w.items.forEach((it, idx) => {
     const c = compare(it, w), vol = it.sets.reduce((a, s) => a + s.w * s.r, 0);
     out.push(h('section', { class: 'rep-ex' },
-      h('div', { class: 'line' }, h('div', { class: 'ex-t', style: 'min-width:0' }, exTitle(it, 'h3')),
+      h('div', { class: 'line' }, h('div', { class: 'ex-order' }, h('span', { class: 'ord num', 'aria-label': `תרגיל ${idx + 1}` }, idx + 1), h('div', { class: 'ex-t', style: 'min-width:0' }, exTitle(it, 'h3'))),
         h('div', { class: 'pills' }, it.sets.some(s => s.ot) ? (() => { const T = it.sets.filter(s => s.ot), hit = T.filter(s => s.r >= s.ot && s.w >= (s.ow || 0)).length;
           return h('span', { class: 'pill ' + (hit === T.length ? 'good' : hit ? 'mid' : 'down') }, `${hit}/${T.length} סטים ביעד`); })() : null,
           h('span', { class: 'pill ' + c.kind }, c.text))),
       h('div', { class: 'rep-sets' }, it.sets.map(s => h('span', null, setText(s)))),
-      vol > 0 ? h('div', { class: 'small muted num' }, `נפח: ${Math.round(vol).toLocaleString('he-IL')} ק״ג`) : null));
-  }
+      vol > 0 ? h('div', { class: 'small muted num' }, `נפח: ${Math.round(vol).toLocaleString('he-IL')} ק״ג`) : null,
+      it.memo ? h('div', { class: 'memo-box' }, h('b', null, 'הערה: '), it.memo) : null));
+  });
   out.push(h('p', { class: 'muted small', style: 'margin:0' }, 'נפח = משקל × חזרות, מחובר על כל הסטים. ההשוואה היא לסט הכבד ביותר בפעם הקודמת שעשית את התרגיל.'));
   const copy = async () => {
     const text = reportText(w);
