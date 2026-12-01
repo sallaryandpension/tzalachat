@@ -830,7 +830,13 @@ function bgBeep() {
 }
 /* A system notification when the rest ends, for when the app is in the background (website / installed app only). */
 function askNotify() {
-  try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch (e) { /* not available */ }
+  // Ask on its own only once ever: Chrome blocks a site for about a week after several unanswered asks.
+  // After that, only the approve / test buttons ask.
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'default' || localStorage.getItem('gym-asked-notify')) return;
+    localStorage.setItem('gym-asked-notify', '1');
+    Notification.requestPermission().catch(() => {});
+  } catch (e) { /* not available */ }
 }
 // Sent at every rest end, also while the app is on screen. Resolves to 'ok' or the reason it could not show.
 async function notifyRestDone(label, title = 'זמן המנוחה נגמר') {
@@ -918,7 +924,9 @@ function notifyPanel() {
     out.textContent = 'בודק…';
     let p = 'Notification' in window ? Notification.permission : 'none';
     if (p === 'default') { try { p = await Notification.requestPermission(); } catch (e) { /* ignore */ } }
-    if (p !== 'granted') { out.textContent = 'שלב 0 נכשל: האפליקציה לא רואה אישור להתראות (מצב: ' + p + '). ' + notifyLabel(p); return; }
+    if (p !== 'granted') { out.textContent = 'שלב 0 נכשל: האפליקציה לא רואה אישור להתראות (מצב: ' + p + '). ' + (p === 'denied'
+      ? 'אם בהגדרות האתר ב-Chrome ההתראות לא מופיעות כחסומות, Chrome חסם את האתר זמנית (אחרי כמה בקשות שלא נענו). זה נפתח מעצמו תוך כשבוע, או מיד ב"מחיקת הנתונים ואיפוס ההרשאות" של האתר (בטוח רק כשמחוברים לחשבון).'
+      : notifyLabel(p)); return; }
     const ep = await pushEndpoint();
     if (!ep) { out.textContent = 'שלב 1 נכשל: הטלפון לא נרשם לקבלת התראות. ' + (pushErr || ('PushManager' in window ? 'אין service worker פעיל – סגרו ופתחו את האפליקציה.' : 'הדפדפן לא תומך בזה.')); return; }
     const host = (() => { try { return new URL(ep).hostname; } catch (e) { return '?'; } })();
@@ -934,7 +942,7 @@ function notifyPanel() {
   return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'), closed, vib,
     h('span', { class: 'small', style: 'opacity:.6' }, 'גרסה ' + APP_VER));   // tells which version the phone is running
 }
-const APP_VER = '2026-12-01c';   // bump with each site upload
+const APP_VER = '2026-12-01d';   // bump with each site upload
 // Wake up exactly when the rest ends, not on the next 250 ms tick (background pages tick rarely).
 let endTO = null;
 function scheduleEnd() {
