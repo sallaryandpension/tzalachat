@@ -860,7 +860,9 @@ async function notifyRestDone(label, title = 'זמן המנוחה נגמר') {
    The push carries no data: the service worker reads the exercise name and vibration from the "restinfo" cache. */
 const PUSH_URL = 'https://tzalachat-rest-push.sallaryandpension.workers.dev';   // data-tools/push-worker (deploy.ps1)
 const PUSH_KEY = 'BATF2lM0IvkYi1DpGzvRIgboUSaFFwGPua-dQ-Hi5hGOAWH0LGUH8XikklBF1wRVWgOMKtENZNm4wTbSdCnULds';
+let pushErr = '';   // why the last subscription attempt failed (shown by the closed-app test)
 async function pushEndpoint() {
+  pushErr = '';
   try {
     if (!PUSH_URL || !('PushManager' in window) || !navigator.serviceWorker || !('Notification' in window) || Notification.permission !== 'granted') return null;
     const reg = await navigator.serviceWorker.getRegistration();
@@ -868,7 +870,7 @@ async function pushEndpoint() {
     const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true,
       applicationServerKey: Uint8Array.from(atob(PUSH_KEY.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)) });
     return sub.endpoint;
-  } catch (e) { return null; }
+  } catch (e) { pushErr = String(e && e.message || e); return null; }
 }
 let pushSig = '', pushQ = Promise.resolve();
 function pushSend(end, label) {   // end = 0 cancels
@@ -911,10 +913,19 @@ function notifyPanel() {
       S.settings = S.settings || { prog: false }; S.settings.vib = k; saveSettings(); beep(); render();   // feel it right away
     } }, name)));
   // Closed-app test: the push service sends a notification in 15 seconds; close the app meanwhile.
+  // Each step's result is shown, so a failure says where it stopped.
   const closed = PUSH_URL && st === 'granted' ? h('button', { class: 'btn', type: 'button', onclick: async () => {
-    const r = await pushSend(Date.now() + 15000, 'בדיקה עם אפליקציה סגורה');
-    out.textContent = r === 'ok' ? 'עכשיו סגרו את האפליקציה (או כבו את המסך). בעוד 15 שניות אמורה להגיע התראה עם רטט.'
-      : r === 'off' ? 'התראות עם אפליקציה סגורה לא זמינות בדפדפן הזה.' : 'שירות ההתראות לא ענה (' + r + '). נסו שוב בעוד רגע.';
+    out.textContent = 'בודק…';
+    const ep = await pushEndpoint();
+    if (!ep) { out.textContent = 'שלב 1 נכשל: הטלפון לא נרשם לקבלת התראות. ' + (pushErr || ('PushManager' in window ? 'אין service worker פעיל – סגרו ופתחו את האפליקציה.' : 'הדפדפן לא תומך בזה.')); return; }
+    const host = (() => { try { return new URL(ep).hostname; } catch (e) { return '?'; } })();
+    const now = await fetch(PUSH_URL + '/now', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ endpoint: ep }) })
+      .then(async r => r.ok ? r.json() : { status: 'server ' + r.status, text: await r.text() }).catch(e => ({ status: 'network', text: String(e && e.message || e) }));
+    const good = now.status >= 200 && now.status < 300;
+    const r = good ? await pushSend(Date.now() + 15000, 'בדיקה עם אפליקציה סגורה') : 'skipped';
+    out.textContent = good
+      ? `שלב 1 ✓ (${host}). שלב 2 ✓: התראה נשלחה עכשיו דרך השרת – אמורה להופיע מיד. ` + (r === 'ok' ? 'עכשיו סגרו את האפליקציה: בעוד 15 שניות תגיע עוד אחת.' : 'תזמון ההתראה הבאה נכשל (' + r + ').')
+      : `שלב 1 ✓ (${host}). שלב 2 נכשל: ${now.status} ${String(now.text || '').slice(0, 160)}`;
     pushSig = '';   // the next timer change re-sends the real rest
   } }, 'בדיקה עם אפליקציה סגורה') : null;
   return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'), closed, vib);

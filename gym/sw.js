@@ -1,5 +1,5 @@
 // Offline support for the installed gym log (scope ./gym/). build-site.ps1 stamps the version, so every rebuild replaces the cache.
-const VERSION = '20261201133753';
+const VERSION = '20261201135048';
 const CACHE = 'gym-' + VERSION;
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', '../firebase-config.js'];
 
@@ -44,9 +44,9 @@ self.addEventListener('push', e => {
   e.waitUntil((async () => {
     let info = {};
     try { const r = await (await caches.open('restinfo')).match('rest'); if (r) info = await r.json(); } catch (err) { /* no info */ }
-    // The open app may have shown it already (same tag): don't buzz twice.
+    // The open app may have shown it already (same tag): don't buzz twice. (Only the app's own ones count, not earlier pushes.)
     const open = await self.registration.getNotifications({ tag: 'rest-timer' });
-    if (open.some(n => n.data && n.data.at > Date.now() - 120000)) return;
+    if (open.some(n => n.data && !n.data.push && n.data.at > Date.now() - 120000)) return;
     return self.registration.showNotification('זמן המנוחה נגמר', {
       body: info.label ? 'אפשר להתחיל את הסט הבא: ' + info.label : 'אפשר להתחיל את הסט הבא',
       tag: 'rest-timer', renotify: true, vibrate: info.vib || [450], icon: './icon-192.png', badge: './icon-192.png',
