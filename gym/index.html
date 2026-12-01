@@ -840,10 +840,54 @@ async function notifyRestDone(label, title = 'זמן המנוחה נגמר') {
     const opts = { body: label ? 'אפשר להתחיל את הסט הבא: ' + label : 'אפשר להתחיל את הסט הבא', tag: 'rest-timer', renotify: true,
       vibrate: vibPattern(), icon: 'icon-192.png', badge: 'icon-192.png', lang: 'he', dir: 'rtl', requireInteraction: false };
     // Android only shows notifications through the service worker; desktop can also use the page's own constructor.
+    opts.data = { at: Date.now() };
     const reg = navigator.serviceWorker ? (await navigator.serviceWorker.getRegistration()) : null;
-    if (reg) { await reg.showNotification(title, opts); return 'ok'; }
+    if (reg) {
+      // The push service may have shown this rest's notification already (the page woke up late): don't buzz twice.
+      if (title === 'זמן המנוחה נגמר') {
+        const open = await reg.getNotifications({ tag: 'rest-timer' }).catch(() => []);
+        if (open.some(n => n.data && n.data.push && n.data.at > Date.now() - 120000)) return 'ok';
+      }
+      await reg.showNotification(title, opts); return 'ok';
+    }
     new Notification(title, opts); return 'ok';
   } catch (e) { return 'error: ' + (e && e.message || e); }
+}
+
+/* Alerts with the app closed. Android stops a closed web app's timers, so a small push service
+   (data-tools/push-worker, on Cloudflare) wakes the phone at the rest's end. The page tells it when the
+   rest ends, again after every change (pause, −30/+30, restart), and cancels it when the rest is closed.
+   The push carries no data: the service worker reads the exercise name and vibration from the "restinfo" cache. */
+const PUSH_URL = 'https://tzalachat-rest-push.sallaryandpension.workers.dev';   // data-tools/push-worker (deploy.ps1)
+const PUSH_KEY = 'BATF2lM0IvkYi1DpGzvRIgboUSaFFwGPua-dQ-Hi5hGOAWH0LGUH8XikklBF1wRVWgOMKtENZNm4wTbSdCnULds';
+async function pushEndpoint() {
+  try {
+    if (!PUSH_URL || !('PushManager' in window) || !navigator.serviceWorker || !('Notification' in window) || Notification.permission !== 'granted') return null;
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg || !reg.pushManager) return null;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true,
+      applicationServerKey: Uint8Array.from(atob(PUSH_KEY.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)) });
+    return sub.endpoint;
+  } catch (e) { return null; }
+}
+let pushSig = '', pushQ = Promise.resolve();
+function pushSend(end, label) {   // end = 0 cancels
+  pushQ = pushQ.then(async () => {
+    const ep = await pushEndpoint(); if (!ep) return 'off';
+    try { const c = await caches.open('restinfo'); await c.put('rest', new Response(JSON.stringify({ label, end, vib: vibPattern() }))); } catch (e) { /* no cache */ }
+    const r = await fetch(PUSH_URL + (end ? '/schedule' : '/cancel'), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, keepalive: true,
+      body: JSON.stringify(end ? { endpoint: ep, at: end } : { endpoint: ep }) });
+    return r.ok ? 'ok' : 'error ' + r.status;
+  }).catch(e => 'error: ' + (e && e.message || e));
+  return pushQ;
+}
+function syncPush() {
+  const run = !!(S.current && T && T.total && T.running && !T.done);
+  const end = run ? Date.now() + Math.max(0, T.total * 1000 - tElapsed()) : 0;
+  const sig = run ? String(Math.round(end / 1000)) : '';
+  if (sig === pushSig) return;
+  pushSig = sig;
+  pushSend(end, run ? T.label : '');
 }
 function notifyLabel(st) {
   return st === 'granted' ? 'התראות מאושרות' : st === 'denied' ? 'ההתראות חסומות. צריך לאשר אותן בהגדרות הטלפון: הגדרות ← אפליקציות ← Chrome (או צלחת) ← התראות, וגם בהגדרות האתר ב-Chrome.'
@@ -866,7 +910,14 @@ function notifyPanel() {
     Object.entries(VIBS).map(([k, [name]]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(cur === k), onclick: () => {
       S.settings = S.settings || { prog: false }; S.settings.vib = k; saveSettings(); beep(); render();   // feel it right away
     } }, name)));
-  return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'), vib);
+  // Closed-app test: the push service sends a notification in 15 seconds; close the app meanwhile.
+  const closed = PUSH_URL && st === 'granted' ? h('button', { class: 'btn', type: 'button', onclick: async () => {
+    const r = await pushSend(Date.now() + 15000, 'בדיקה עם אפליקציה סגורה');
+    out.textContent = r === 'ok' ? 'עכשיו סגרו את האפליקציה (או כבו את המסך). בעוד 15 שניות אמורה להגיע התראה עם רטט.'
+      : r === 'off' ? 'התראות עם אפליקציה סגורה לא זמינות בדפדפן הזה.' : 'שירות ההתראות לא ענה (' + r + '). נסו שוב בעוד רגע.';
+    pushSig = '';   // the next timer change re-sends the real rest
+  } }, 'בדיקה עם אפליקציה סגורה') : null;
+  return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'), closed, vib);
 }
 // Wake up exactly when the rest ends, not on the next 250 ms tick (background pages tick rarely).
 let endTO = null;
@@ -875,7 +926,7 @@ function scheduleEnd() {
   if (T && T.total && T.running && !T.done) endTO = setTimeout(tick, Math.max(0, T.total * 1000 - tElapsed()) + 30);
 }
 function drawTimerBar() {
-  scheduleEnd(); syncRest();
+  scheduleEnd(); syncRest(); syncPush();
   const bar = $('#timerbar');
   if (!T || S.view !== 'log') { bar.hidden = true; bar.replaceChildren(); return; }
   bar.hidden = false; bar.classList.toggle('done', T.done);
