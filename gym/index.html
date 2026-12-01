@@ -168,6 +168,9 @@ body.nav-on #timerbar { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); p
 body #timerbar .in { gap: 4px; }
 .nt-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
 .nt-row span { flex: 1 1 180px; }
+#timerbar .tb-why { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 640px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); font-size: .9rem; }
+#timerbar .tb-why span { flex: 1 1 200px; }
+#timerbar.done .tb-why .btn { background: #fff; color: #9f1d16; border-color: #fff; font-weight: 700; }
 #timerbar .btn.icon { width: 40px; }
 @media (max-width: 420px) { body #timerbar .in .t { font-size: 1.6rem; min-width: 4.4ch; } }
 body.nav-on .wrap { padding-bottom: 210px; }
@@ -568,7 +571,7 @@ function readDocs(docs) {
   for (const d of docs) {
     const data = d.data(); if (!data) continue;
     if (d.id === 'gym-plan') { if (Array.isArray(data.days)) S.plan = clone(data); }
-    else if (d.id === 'gym-settings') S.settings = { prog: !!data.prog, equip: data.equip || null };
+    else if (d.id === 'gym-settings') S.settings = { prog: !!data.prog, equip: data.equip || null, vib: data.vib || 'one' };
     else if (d.id === 'gym-current') cur = data;
     else if (d.id.startsWith('gym-w-')) hist.push(data);
   }
@@ -628,7 +631,7 @@ function useLocal() {
   mode = 'local';
   try {
     const o = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
-    if (o) { S.history = (o.history || []).filter(validWorkout).sort((a, b) => b.start - a.start); S.current = validWorkout(o.current) ? o.current : null; S.plan = o.plan && Array.isArray(o.plan.days) ? o.plan : null; S.settings = { prog: !!(o.settings && o.settings.prog), equip: (o.settings && o.settings.equip) || null }; restoreRest(); }
+    if (o) { S.history = (o.history || []).filter(validWorkout).sort((a, b) => b.start - a.start); S.current = validWorkout(o.current) ? o.current : null; S.plan = o.plan && Array.isArray(o.plan.days) ? o.plan : null; S.settings = { prog: !!(o.settings && o.settings.prog), equip: (o.settings && o.settings.equip) || null, vib: (o.settings && o.settings.vib) || 'one' }; restoreRest(); }
   } catch (e) { /* storage blocked: start empty */ }
   S.loaded = true; render();
 }
@@ -750,8 +753,11 @@ function reportText(w) {
 /* ---------- rest timer ---------- */
 let T = null, AC = null;
 function audioOn() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) { AC = null; } }
+// Vibration at the end of a rest, as chosen in the timer options (default: one long buzz).
+const VIBS = { one: ['רטט אחד ארוך', [450]], two: ['שניים קצרים', [200, 120, 200]], three: ['שלושה', [250, 120, 250, 120, 250]] };
+const vibPattern = () => (VIBS[(S.settings && S.settings.vib) || 'one'] || VIBS.one)[1];
 function beep() {   // end of rest: vibration only (no sound, by request)
-  try { if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 250]); } catch (e) { /* ignore */ }
+  try { if (navigator.vibrate) navigator.vibrate(vibPattern()); } catch (e) { /* ignore */ }
 }
 // A note box that saves as you type (notes go into reports).
 function memoField(id, label, value, onSave, placeholder) {
@@ -832,7 +838,7 @@ async function notifyRestDone(label, title = 'זמן המנוחה נגמר') {
     if (!('Notification' in window)) return 'no-support';
     if (Notification.permission !== 'granted') return Notification.permission;   // 'default' (never asked) or 'denied'
     const opts = { body: label ? 'אפשר להתחיל את הסט הבא: ' + label : 'אפשר להתחיל את הסט הבא', tag: 'rest-timer', renotify: true,
-      vibrate: [250, 120, 250, 120, 250], icon: 'icon-192.png', badge: 'icon-192.png', lang: 'he', dir: 'rtl', requireInteraction: false };
+      vibrate: vibPattern(), icon: 'icon-192.png', badge: 'icon-192.png', lang: 'he', dir: 'rtl', requireInteraction: false };
     // Android only shows notifications through the service worker; desktop can also use the page's own constructor.
     const reg = navigator.serviceWorker ? (await navigator.serviceWorker.getRegistration()) : null;
     if (reg) { await reg.showNotification(title, opts); return 'ok'; }
@@ -853,9 +859,14 @@ function notifyPanel() {
     if (p === 'default') { try { p = await Notification.requestPermission(); } catch (e) { /* ignore */ } }
     const r = await notifyRestDone('', 'בדיקת התראה');
     out.textContent = r === 'ok' ? 'נשלחה התראת בדיקה. אם לא הופיעה למעלה במסך, ההתראות של Chrome או של צלחת כבויות בהגדרות הטלפון.' : notifyLabel(p) + (r.startsWith('error') ? ' (' + r + ')' : '');
-    if (r === 'ok') render();
   };
-  return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'));
+  const cur = (S.settings && S.settings.vib) || 'one';
+  const vib = h('div', { class: 'chips flat', role: 'group', 'aria-label': 'סוג רטט בסוף המנוחה' },
+    h('span', { class: 'small', style: 'align-self:center;font-weight:600' }, 'רטט:'),
+    Object.entries(VIBS).map(([k, [name]]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(cur === k), onclick: () => {
+      S.settings = S.settings || { prog: false }; S.settings.vib = k; saveSettings(); beep(); render();   // feel it right away
+    } }, name)));
+  return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'), vib);
 }
 // Wake up exactly when the rest ends, not on the next 250 ms tick (background pages tick rarely).
 let endTO = null;
@@ -873,7 +884,7 @@ function drawTimerBar() {
   // Take 30 seconds off (or add 30) for this rest only; at zero the rest simply ends.
   const adjust = d => { T.orig = T.orig || T.total; T.total = Math.max(Math.ceil(tElapsed() / 1000), T.total + d); drawTimerBar(); };
   const canAdjust = T.total && !T.done;
-  bar.replaceChildren(
+  bar.replaceChildren(...[
     T.total ? h('div', { class: 'track' }, h('i', { id: 'tb-fill' })) : null,
     h('div', { class: 'in' },
       h('div', { class: 'grow' }, h('div', { class: 'small' }, T.done ? 'זמן המנוחה נגמר' : (T.total ? 'מנוחה' : 'סטופר')), h('div', null, h('b', null, h('bdi', null, T.label)))),
@@ -882,7 +893,18 @@ function drawTimerBar() {
       canAdjust ? h('button', { class: 'btn tb-adj', type: 'button', 'aria-label': 'עוד 30 שניות', onclick: () => adjust(30) }, h('bdi', null, '+30')) : null,
       T.done ? null : h('button', { class: 'btn icon', type: 'button', 'aria-label': T.running ? 'השהה' : 'המשך', onclick: toggle }, icon(T.running ? 'pause' : 'play')),
       h('button', { class: 'btn icon', type: 'button', 'aria-label': 'התחל מחדש', onclick: restart }, icon('again')),
-      h('button', { class: 'btn icon', type: 'button', 'aria-label': 'סגור טיימר', onclick: stopTimer }, icon('x'))));
+      h('button', { class: 'btn icon', type: 'button', 'aria-label': 'סגור טיימר', onclick: stopTimer }, icon('x'))),
+    // The rest ended but no phone notification went out: say why, and offer to approve right here.
+    T.done && T.nres && T.nres !== 'ok' ? h('div', { class: 'tb-why' },
+      h('span', null, T.nres === 'denied' ? 'לא נשלחה התראה: ההתראות חסומות בטלפון. מאשרים בהגדרות: אפליקציות ← Chrome / צלחת ← התראות.'
+        : T.nres === 'default' ? 'לא נשלחה התראה: עוד לא אישרת התראות.' : T.nres === 'no-support' ? 'לא נשלחה התראה: הדפדפן הזה לא תומך בהתראות.' : 'לא נשלחה התראה (' + T.nres + ').'),
+      T.nres === 'default' || T.nres === 'denied' ? h('button', { class: 'btn', type: 'button', onclick: async () => {
+        let p = Notification.permission;
+        try { if (p === 'default') p = await Notification.requestPermission(); } catch (e) { /* ignore */ }
+        const r = p === 'granted' ? await notifyRestDone('', 'התראות מאושרות') : p;
+        if (T) { T.nres = r; drawTimerBar(); }
+        toast(r === 'ok' ? 'מעולה: נשלחה התראת בדיקה' : notifyLabel(p));
+      } }, 'אישור התראות') : null) : null].filter(Boolean));   // replaceChildren would print "null" for empty slots
   tick();
 }
 let swEls = [];   // [element, set] pairs drawn by the last render
@@ -893,7 +915,7 @@ function tick() {
   const el = $('#tb-time'), e = tElapsed();
   if (T.total) {
     const left = T.total * 1000 - e;
-    if (left <= 0 && !T.done) { T.done = true; T.running = false; T.acc = T.total * 1000; beep(); bgAudio(false); notifyRestDone(T.label); drawTimerBar(); $('#sr').textContent = 'זמן המנוחה נגמר: ' + T.label; return; }
+    if (left <= 0 && !T.done) { T.done = true; T.running = false; T.acc = T.total * 1000; beep(); bgAudio(false); const tRef = T; notifyRestDone(T.label).then(r => { tRef.nres = r; if (T === tRef) drawTimerBar(); }); drawTimerBar(); $('#sr').textContent = 'זמן המנוחה נגמר: ' + T.label; return; }
     if (el) el.textContent = clock(left + 999);
     const f = $('#tb-fill'); if (f) f.style.width = Math.min(100, e / (T.total * 10)) + '%';
   } else if (el) el.textContent = clock(e);
