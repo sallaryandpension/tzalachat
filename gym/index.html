@@ -878,10 +878,27 @@ async function pushEndpoint() {
     return sub.endpoint;
   } catch (e) { pushErr = String(e && e.message || e); return null; }
 }
-let pushSig = '', pushQ = Promise.resolve();
+// Drop the phone's push registration and make a fresh one (when Google answers that the old one expired).
+async function renewPush() {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const old = reg && await reg.pushManager.getSubscription();
+    if (old) await old.unsubscribe();
+  } catch (e) { /* make a new one anyway */ }
+  return pushEndpoint();
+}
+let pushSig = '', pushQ = Promise.resolve(), pushChecked = false;
 function pushSend(end, label) {   // end = 0 cancels
   pushQ = pushQ.then(async () => {
-    const ep = await pushEndpoint(); if (!ep) return 'off';
+    let ep = await pushEndpoint(); if (!ep) return 'off';
+    // Once per app start: if the last alert bounced (Google dropped this registration), renew it first.
+    if (!pushChecked) {
+      pushChecked = true;
+      try {
+        const st = await fetch(PUSH_URL + '/status', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ endpoint: ep }) }).then(r => r.json());
+        if (st && st.last && (st.last.status === 404 || st.last.status === 410)) ep = (await renewPush()) || ep;
+      } catch (e) { /* check again next start */ }
+    }
     try { const c = await caches.open('restinfo'); await c.put('rest', new Response(JSON.stringify({ label, end, vib: vibPattern() }))); } catch (e) { /* no cache */ }
     const r = await fetch(PUSH_URL + (end ? '/schedule' : '/cancel'), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, keepalive: true,
       body: JSON.stringify(end ? { endpoint: ep, at: end } : { endpoint: ep }) });
@@ -927,11 +944,14 @@ function notifyPanel() {
     if (p !== 'granted') { out.textContent = 'שלב 0 נכשל: האפליקציה לא רואה אישור להתראות (מצב: ' + p + '). ' + (p === 'denied'
       ? 'אם בהגדרות האתר ב-Chrome ההתראות לא מופיעות כחסומות, Chrome חסם את האתר זמנית (אחרי כמה בקשות שלא נענו). זה נפתח מעצמו תוך כשבוע, או מיד ב"מחיקת הנתונים ואיפוס ההרשאות" של האתר (בטוח רק כשמחוברים לחשבון).'
       : notifyLabel(p)); return; }
-    const ep = await pushEndpoint();
+    let ep = await pushEndpoint();
     if (!ep) { out.textContent = 'שלב 1 נכשל: הטלפון לא נרשם לקבלת התראות. ' + (pushErr || ('PushManager' in window ? 'אין service worker פעיל – סגרו ופתחו את האפליקציה.' : 'הדפדפן לא תומך בזה.')); return; }
+    const pushNow = e => fetch(PUSH_URL + '/now', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ endpoint: e }) })
+      .then(async r => r.ok ? r.json() : { status: 'server ' + r.status, text: await r.text() }).catch(e2 => ({ status: 'network', text: String(e2 && e2.message || e2) }));
+    let now = await pushNow(ep);
+    // 404/410: Google dropped this registration (e.g. after the site's data was reset). Make a new one and try again.
+    if (now.status === 404 || now.status === 410) { const ep2 = await renewPush(); if (ep2) { ep = ep2; now = await pushNow(ep); } }
     const host = (() => { try { return new URL(ep).hostname; } catch (e) { return '?'; } })();
-    const now = await fetch(PUSH_URL + '/now', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ endpoint: ep }) })
-      .then(async r => r.ok ? r.json() : { status: 'server ' + r.status, text: await r.text() }).catch(e => ({ status: 'network', text: String(e && e.message || e) }));
     const good = now.status >= 200 && now.status < 300;
     const r = good ? await pushSend(Date.now() + 15000, 'בדיקה עם אפליקציה סגורה') : 'skipped';
     out.textContent = good
@@ -942,7 +962,7 @@ function notifyPanel() {
   return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'), closed, vib,
     h('span', { class: 'small', style: 'opacity:.6' }, 'גרסה ' + APP_VER));   // tells which version the phone is running
 }
-const APP_VER = '2026-12-01d';   // bump with each site upload
+const APP_VER = '2026-12-01e';   // bump with each site upload
 // Wake up exactly when the rest ends, not on the next 250 ms tick (background pages tick rarely).
 let endTO = null;
 function scheduleEnd() {
