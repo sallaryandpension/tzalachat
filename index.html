@@ -998,6 +998,7 @@ function subscribe(col) {
       const data = d.data();
       if (data && d.id.startsWith('gym-w-')) { gym.push(data); continue; }   // finished workouts from the gym log (same account)
       if (d.id === 'gym-current') { gymCur = data || null; continue; }   // a workout in progress, with its rest timer
+      if (d.id === 'gym-settings') { state.gymVib = (data && data.vib) || 'one'; continue; }   // the vibration chosen in the gym log
       const info = parseDocId(d.id); if (!data || !info) continue;
       const b = all[info.pid] || (all[info.pid] = blank());
       if (info.kind === 'profile') b.profile = clone(data);
@@ -1463,14 +1464,16 @@ function renderHome() {
    and alert when the rest ends, even while the person logs food between sets. Website, main user only. */
 let liveAlerted = 0, liveTick = null, liveAC = null;
 document.addEventListener('pointerdown', () => { try { liveAC = liveAC || new (window.AudioContext || window.webkitAudioContext)(); if (liveAC.state === 'suspended') liveAC.resume(); } catch (e) { /* no audio */ } }, { passive: true });
-function liveBeep() {   // vibration only (no sound, by request)
-  try { if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 250]); } catch (e) { /* ignore */ }
+const GYM_VIBS = { one: [450], two: [200, 120, 200], three: [250, 120, 250, 120, 250] };
+const liveVib = () => GYM_VIBS[state.gymVib] || GYM_VIBS.one;
+function liveBeep() {   // vibration only (no sound, by request), as chosen in the gym log
+  try { if (navigator.vibrate) navigator.vibrate(liveVib()); } catch (e) { /* ignore */ }
 }
 function liveNotify(label) {
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted' || !navigator.serviceWorker) return;
     navigator.serviceWorker.ready.then(r => r.showNotification('זמן המנוחה נגמר', { body: label ? 'אפשר להתחיל את הסט הבא: ' + label : 'אפשר להתחיל את הסט הבא',
-      tag: 'rest-timer', renotify: true, vibrate: [250, 120, 250], icon: 'icon-192.png', lang: 'he', dir: 'rtl', data: { url: './gym/' } })).catch(() => {});
+      tag: 'rest-timer', renotify: true, vibrate: liveVib(), icon: 'icon-192.png', lang: 'he', dir: 'rtl', data: { url: './gym/' } })).catch(() => {});
   } catch (e) { /* ignore */ }
 }
 function updateLiveBar() {
