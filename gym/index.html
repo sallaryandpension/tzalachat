@@ -914,8 +914,11 @@ function notifyPanel() {
     } }, name)));
   // Closed-app test: the push service sends a notification in 15 seconds; close the app meanwhile.
   // Each step's result is shown, so a failure says where it stopped.
-  const closed = PUSH_URL && st === 'granted' ? h('button', { class: 'btn', type: 'button', onclick: async () => {
+  const closed = PUSH_URL ? h('button', { class: 'btn', type: 'button', onclick: async () => {
     out.textContent = 'בודק…';
+    let p = 'Notification' in window ? Notification.permission : 'none';
+    if (p === 'default') { try { p = await Notification.requestPermission(); } catch (e) { /* ignore */ } }
+    if (p !== 'granted') { out.textContent = 'שלב 0 נכשל: האפליקציה לא רואה אישור להתראות (מצב: ' + p + '). ' + notifyLabel(p); return; }
     const ep = await pushEndpoint();
     if (!ep) { out.textContent = 'שלב 1 נכשל: הטלפון לא נרשם לקבלת התראות. ' + (pushErr || ('PushManager' in window ? 'אין service worker פעיל – סגרו ופתחו את האפליקציה.' : 'הדפדפן לא תומך בזה.')); return; }
     const host = (() => { try { return new URL(ep).hostname; } catch (e) { return '?'; } })();
@@ -928,8 +931,10 @@ function notifyPanel() {
       : `שלב 1 ✓ (${host}). שלב 2 נכשל: ${now.status} ${String(now.text || '').slice(0, 160)}`;
     pushSig = '';   // the next timer change re-sends the real rest
   } }, 'בדיקה עם אפליקציה סגורה') : null;
-  return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'), closed, vib);
+  return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'), closed, vib,
+    h('span', { class: 'small', style: 'opacity:.6' }, 'גרסה ' + APP_VER));   // tells which version the phone is running
 }
+const APP_VER = '2026-12-01c';   // bump with each site upload
 // Wake up exactly when the rest ends, not on the next 250 ms tick (background pages tick rarely).
 let endTO = null;
 function scheduleEnd() {
