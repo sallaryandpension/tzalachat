@@ -1,5 +1,5 @@
 // Offline support for the installed app. build-site.ps1 stamps the version, so every rebuild replaces the cache.
-const VERSION = '20261125054908';
+const VERSION = '20261201123905';
 const CACHE = 'tzalachat-' + VERSION;
 const GYM_PATH = new URL('./gym/', self.location.href).pathname;
 const CORE = ['./', './index.html', './foods.json', './tzameret.json', './manifest.webmanifest',
@@ -40,4 +40,14 @@ self.addEventListener('fetch', e => {
       || (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/'))) {
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => put(req, res))));
   }
+});
+
+// The "rest is over" notification (sent from a צלחת screen during a workout) opens the gym log.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const target = new URL((e.notification.data && e.notification.data.url) || './', self.location.href).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const win = list.find(c => c.url.startsWith(target)) || list[0];
+    return win ? win.navigate(target).then(w => (w || win).focus()).catch(() => win.focus()) : self.clients.openWindow(target);
+  }));
 });

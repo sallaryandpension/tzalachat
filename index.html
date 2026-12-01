@@ -418,6 +418,21 @@ fieldset.field { border: 0; margin: 0; padding: 0; min-width: 0; }
   display: flex; align-items: center; gap: 14px; background: var(--ink); color: var(--bg); padding: 12px 18px; border-radius: var(--r-s); font-size: var(--fs-s); box-shadow: var(--shadow-lift); max-width: calc(100% - 32px); }
 .toast-act { background: none; border: 0; padding: 4px; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
+/* Active workout from the gym log, shown on every screen with its rest countdown */
+.live-bar { position: fixed; z-index: 7; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + 14px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; gap: 10px;
+  max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; background: var(--ink); color: var(--bg); text-decoration: none; box-shadow: var(--shadow-lift); font-weight: 600; white-space: nowrap; }
+.live-bar .t { font-family: var(--f-display); font-size: var(--fs-l); font-variant-numeric: tabular-nums; }
+.live-bar .dot { width: 10px; height: 10px; border-radius: 50%; background: #ff6b5f; flex: none; }
+.live-bar.done { background: var(--bad); color: #fff; }
+.live-bar .sub { opacity: .8; font-weight: 500; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+body.has-live .fab { bottom: calc(var(--tabbar-h) + 76px + env(safe-area-inset-bottom, 0px)); }
+.memo { width: 100%; font: inherit; font-size: var(--fs-s); padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--ink); resize: vertical; }
+.memo:focus { border-color: var(--accent); outline: none; }
+.memo-t { color: var(--accent-ink); }
+.combo-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.combo-item { border: 1px solid var(--line); border-radius: var(--r-s); padding: 8px 10px; display: grid; gap: 6px; }
+.combo-amt { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 8px; }
+.combo-amt input, .combo-amt select { min-height: 42px; border: 1px solid var(--line-strong); border-radius: 10px; padding: 0 8px; background: var(--surface); color: var(--ink); font: inherit; min-width: 0; }
 /* Entry screen: four areas as tiles; sub-screens open with a back row */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .home-head { display: grid; gap: 2px; padding-top: 4px; }
@@ -490,6 +505,7 @@ fieldset.field { border: 0; margin: 0; padding: 0; min-width: 0; }
   </header>
   <main class="wrap" id="view" tabindex="-1"><div class="loading">טוען את היומן…</div></main>
   <button class="fab" id="fab" type="button" hidden></button>
+  <a class="live-bar" id="live" href="./gym/" hidden></a>
   <div class="sheet" id="sheet" hidden>
     <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <div class="sheet-head"><h2 id="sheet-title"></h2><button class="icon-btn" id="sheet-close" type="button" aria-label="סגירה"></button></div>
@@ -602,6 +618,7 @@ const ICONS = {
   d: 'M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z',
   s: 'M12 8.5c-1.6-1.3-4.6-1.6-6.2.4-1.9 2.4-1 7 1.3 9.7 1.4 1.6 3 1.9 4.9 1.1 1.9.8 3.5.5 4.9-1.1 2.3-2.7 3.2-7.3 1.3-9.7-1.6-2-4.6-1.7-6.2-.4zM12 8.5c0-2.2.8-3.8 2.8-4.8',
   plus: 'M12 5v14M5 12h14',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   pie: 'M12 3a9 9 0 1 0 9 9h-9zM15 3.5a9 9 0 0 1 5.5 5.5H15z',
   steps: 'M7.5 4c1.7 0 2.6 1.6 2.6 3.7 0 2-1 3.6-1 5.3H5.6c0-1.6-.9-3.1-.9-5 0-2.3 1.1-4 2.8-4zM5.7 16h3.4v1.4a1.7 1.7 0 0 1-3.4 0zM16.5 7c1.7 0 2.8 1.7 2.8 4 0 1.9-.9 3.4-.9 5h-3.5c0-1.7-1-3.3-1-5.3C13.9 8.6 14.8 7 16.5 7zM14.9 19h3.4v1.4a1.7 1.7 0 0 1-3.4 0z',
   edit: 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4',
@@ -834,7 +851,7 @@ const cloudCol = () => FS.collection('users').doc(CLOUD_USER.uid).collection('do
 function resetData() {
   writeEpoch++;
   for (const k of Object.keys(writes)) delete writes[k];
-  Object.assign(state, { all: {}, gym: [], pid: null, newUser: false, loaded: false, slow: false, readonly: false, dbError: null });
+  Object.assign(state, { all: {}, gym: [], gymCur: null, pid: null, newUser: false, loaded: false, slow: false, readonly: false, dbError: null });
   migrated.clear(); indexCustom();
 }
 function initCloud() {
@@ -976,10 +993,11 @@ function subscribe(col) {
   const timer = setTimeout(() => { if (!state.loaded) { state.slow = true; render(); } }, 10000);
   return col.onSnapshot(snap => {
     if (!state.loaded && snap.metadata.fromCache && snap.empty) return;   // wait for the store before choosing a user
-    const all = {}, gym = [];
+    const all = {}, gym = []; let gymCur = null;
     for (const d of snap.docs) {
       const data = d.data();
       if (data && d.id.startsWith('gym-w-')) { gym.push(data); continue; }   // finished workouts from the gym log (same account)
+      if (d.id === 'gym-current') { gymCur = data || null; continue; }   // a workout in progress, with its rest timer
       const info = parseDocId(d.id); if (!data || !info) continue;
       const b = all[info.pid] || (all[info.pid] = blank());
       if (info.kind === 'profile') b.profile = clone(data);
@@ -1000,6 +1018,7 @@ function subscribe(col) {
     if (state.pid && state.newUser && !all[state.pid]) all[state.pid] = state.all[state.pid] || blank();
     state.all = all;
     state.gym = gym.filter(w => w && typeof w.start === 'number' && Array.isArray(w.items)).sort((a, b) => b.start - a.start);
+    state.gymCur = gymCur && Array.isArray(gymCur.items) ? clone(gymCur) : null; updateLiveBar();
     const first = !state.loaded; state.loaded = true;
     if (first) state.pid = pickInitialPid();
     else if (state.pid && !state.newUser && !(all[state.pid] && all[state.pid].profile)) state.pid = null;   // user removed elsewhere
@@ -1023,7 +1042,7 @@ function bodyFor(docId) {
   const info = parseDocId(docId), b = info && state.all[info.pid];
   if (!b || !b.profile) return null;   // a removed user: every document of theirs is deleted
   if (info.kind === 'profile') return b.profile;
-  if (info.kind === 'custom') return { foods: b.custom.map(({ id, name, v, serv }) => ({ id, name, v, serv: serv || null })) };
+  if (info.kind === 'custom') return { foods: b.custom.map(f => ({ ...f, serv: f.serv || null })) };   // keep every field (dishes carry their ingredients in parts)
   if (info.kind === 'weights') return { list: b.weights || [] };
   const day = b.days[info.date];
   return dayHas(day) ? day : null;
@@ -1122,11 +1141,13 @@ function findFoodFor(entry) {
 /* ---------- day data ---------- */
 function getDay(date) { return state.days[date] || { date, entries: [] }; }
 // A day document holds food entries, steps and aerobic sessions; it is kept while any of them has something.
-const dayHas = d => !!d && ((d.entries && d.entries.length) || d.steps > 0 || (d.cardio && d.cardio.length));
+const dayHas = d => !!d && ((d.entries && d.entries.length) || d.steps > 0 || (d.cardio && d.cardio.length) || !!d.note);
 function putDay(date, d) {
-  const n = { date, entries: d.entries || [] };
-  if (d.steps > 0) n.steps = d.steps;
-  if (d.cardio && d.cardio.length) n.cardio = d.cardio;
+  // Start from everything the day already has, so fields this version does not know (from a newer version) are never lost.
+  const n = { ...d, date, entries: d.entries || [] };
+  if (!(n.steps > 0)) delete n.steps;
+  if (!(n.cardio && n.cardio.length)) delete n.cardio;
+  if (!n.note) delete n.note;   // the day's free-text note
   if (dayHas(n)) state.days[date] = n; else delete state.days[date];
   persist(did('day-' + date));
 }
@@ -1187,12 +1208,12 @@ function render() {
   if (state.slow) kids.push(h('div', { class: 'notice warn' }, 'ייתכן שהנתונים אינם מעודכנים. ממתין לחיבור…'));
   if (state.view === 'home') { const ic = installCard(); if (ic) kids.push(ic); kids.push(...renderHome()); }
   else if (state.view === 'cardio') kids.push(...renderCardio());
-  else if (state.view === 'overview') kids.push(...renderOverview());
+  else if (state.view === 'overview') kids.push(...renderOverview(), reportCard());
   else if (state.view === 'today') kids.push(...renderToday());
   else if (state.view === 'week') kids.push(...renderPeriod('week'));
   else if (state.view === 'month') kids.push(...renderPeriod('month'));
   else if (state.view === 'weight') kids.push(...renderWeight());
-  else kids.push(...renderProfile(false));
+  else kids.push(...renderProfile(false), reportCard());
   kids.push(h('p', { class: 'foot' }, storageNote(), ' · ערכים תזונתיים: מאגר "צמרת", משרד הבריאות'));
   view.replaceChildren(...kids);
 }
@@ -1284,21 +1305,31 @@ function renderToday() {
     if (list.length) {
       card.append(h('ul', { class: 'entries' }, list.map(e => h('li', { class: 'entry-row' },
         h('button', { class: 'entry', type: 'button', 'data-k': 'e-' + e.id, onclick: () => openEdit(e.id), 'aria-label': `עריכת ${e.name}, ${amountText(e)}, ${f0(entryKcal(e))} ${KC}` },
-          h('span', { class: 'n' }, e.name), h('span', { class: 'a' }, amountText(e)),
+          h('span', { class: 'n' }, e.name), h('span', { class: 'a' }, amountText(e), e.memo ? h('span', { class: 'memo-t' }, ' · ✎ ' + e.memo) : null),
           h('span', { class: 'k num' }, f0(entryKcal(e)) + ' ' + KC, h('small', null, f1(entryProt(e)) + ' ' + GR + ' חלבון'))),
         state.readonly ? null : h('div', { class: 'entry-actions' },
           h('button', { class: 'icon-btn sm', type: 'button', title: 'עריכה', 'aria-label': 'עריכת ' + e.name, onclick: () => openEdit(e.id) }, icon('edit')),
           h('button', { class: 'icon-btn sm del', type: 'button', title: 'הסרה', 'aria-label': 'הסרת ' + e.name, onclick: () => removeEntry(date, e.id) }, icon('trash')))))));
     } else if (yList.length && !state.readonly) {
       card.append(h('div', { class: 'empty-meal row' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
-        const entries = getDay(date).entries.concat(yList.map(e => ({ ...clone(e), id: uid4(), t: Date.now() })));
+        const entries = getDay(date).entries.concat(yList.map(e => { const c = { ...clone(e), id: uid4(), t: Date.now() }; delete c.memo; return c; }));
         setDay(date, entries); render(); toast('הועתקו ' + yList.length + ' פריטים מאתמול');
       } }, icon('copy'), 'להעתיק מאתמול (' + yList.length + ')')));
     }
     out.push(card);
   }
   out.push(activityLink(date));
+  out.push(dayNoteCard(date));
   return out;
+}
+/* Free-text note for a day (food, mood, sleep…). Saved as you type; goes into the report. */
+let noteT = null;
+function dayNoteCard(date) {
+  const ta = h('textarea', { id: 'day-note', class: 'memo', rows: 3, maxlength: 1000, placeholder: 'איך היה היום? אוכל בחוץ, שינה, מצב רוח, משהו חריג…' });
+  ta.value = getDay(date).note || '';
+  ta.addEventListener('input', () => { clearTimeout(noteT); noteT = setTimeout(() => putDay(date, { ...getDay(date), note: ta.value.trim() }), 500); });
+  ta.addEventListener('blur', () => { clearTimeout(noteT); const v = ta.value.trim(); if (v !== (getDay(date).note || '')) putDay(date, { ...getDay(date), note: v }); });
+  return h('section', { class: 'card stack', 'aria-labelledby': 'dn-h' }, h('h3', { id: 'dn-h' }, 'הערות ליום'), state.readonly ? h('p', null, ta.value || '—') : h('form', { onsubmit: e => e.preventDefault() }, ta));   // a form keeps background refreshes from redrawing under typing
 }
 /* The day at a glance: a calorie ring with what is left, protein against its target, and the macro split. */
 let ringShown = { date: null, frac: 0 };
@@ -1428,6 +1459,43 @@ function renderHome() {
       tile({ href: '#overview', icon: 'grid', title: 'תמונה כללית', color: 'var(--fat)', big: 'היום והשבוע', sub: 'אוכל, פעילות, אימונים ומשקל ביחד', label: 'תמונה כללית: היום והשבוע במבט אחד' }))
   ];
 }
+/* Active workout bar: the gym log keeps its open workout (and rest timer) in gym-current, so every screen can show it
+   and alert when the rest ends, even while the person logs food between sets. Website, main user only. */
+let liveAlerted = 0, liveTick = null, liveAC = null;
+document.addEventListener('pointerdown', () => { try { liveAC = liveAC || new (window.AudioContext || window.webkitAudioContext)(); if (liveAC.state === 'suspended') liveAC.resume(); } catch (e) { /* no audio */ } }, { passive: true });
+function liveBeep() {
+  try { if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 250]); } catch (e) { /* ignore */ }
+  if (!liveAC) return;
+  [0, .35, .7].forEach(t => { const o = liveAC.createOscillator(), g = liveAC.createGain(), at = liveAC.currentTime + t;
+    o.frequency.value = 880; g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.35, at + .02); g.gain.exponentialRampToValueAtTime(.0001, at + .28);
+    o.connect(g).connect(liveAC.destination); o.start(at); o.stop(at + .3); });
+}
+function liveNotify(label) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted' || !navigator.serviceWorker) return;
+    navigator.serviceWorker.ready.then(r => r.showNotification('זמן המנוחה נגמר', { body: label ? 'אפשר להתחיל את הסט הבא: ' + label : 'אפשר להתחיל את הסט הבא',
+      tag: 'rest-timer', renotify: true, vibrate: [250, 120, 250], icon: 'icon-192.png', lang: 'he', dir: 'rtl', data: { url: './gym/' } })).catch(() => {});
+  } catch (e) { /* ignore */ }
+}
+function updateLiveBar() {
+  const el = $('#live'); if (!el) return;
+  const g = state.gymCur, show = !!g && state.mode === 'cloud' && state.pid === 'main' && !!state.profile && !state.needLogin;
+  document.body.classList.toggle('has-live', show);
+  if (!show) { el.hidden = true; clearInterval(liveTick); liveTick = null; return; }
+  el.hidden = false;
+  if (!liveTick) liveTick = setInterval(updateLiveBar, 1000);
+  const r = g.rest, now = Date.now();
+  let main, sub, done = false;
+  if (r && r.paused) { main = 'מנוחה מושהית'; sub = r.label || ''; }
+  else if (r && r.end > now) { const s = Math.ceil((r.end - now) / 1000); main = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); sub = 'מנוחה · ' + (r.label || ''); }
+  else if (r && r.end) {
+    done = now - r.end < 60000; main = done ? 'המנוחה נגמרה' : 'אימון פעיל'; sub = done ? (r.label || '') : 'חזרה לאימון';
+    if (liveAlerted !== r.end && now - r.end < 30000) { liveAlerted = r.end; liveBeep(); if (document.visibilityState !== 'visible') liveNotify(r.label); }
+  } else { main = 'אימון פעיל'; sub = `${g.items.length} תרגילים · חזרה לאימון`; }
+  el.classList.toggle('done', done);
+  el.setAttribute('aria-label', `${main}, ${sub}. מעבר ליומן הכושר`);
+  el.replaceChildren(h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', { class: 't' }, main), sub ? h('span', { class: 'sub' }, h('bdi', null, sub)) : null);
+}
 /* small link on the nutrition day: activity now lives in Aerobic */
 function activityLink(date) {
   const steps = getDay(date).steps || 0, cmin = dayCardio(date).reduce((a, c) => a + (c.min || 0), 0);
@@ -1452,6 +1520,7 @@ function renderCardio() {
   const total = list.reduce((a, c) => a + cardioKcal(c, p.weight), 0), mins = list.reduce((a, c) => a + (c.min || 0), 0);
   const minIn = h('input', { type: 'number', id: 'cd-min', inputmode: 'numeric', min: 1, max: 600, placeholder: 'למשל 30' });
   const kmIn = h('input', { type: 'number', id: 'cd-km', inputmode: 'decimal', min: 0, max: 300, step: 0.1, placeholder: 'לא חובה' });
+  const noteIn = h('input', { type: 'text', id: 'cd-note', maxlength: 200, placeholder: 'למשל: מסלול, דופק ממוצע, איך הרגיש' });
   const form = h('form', { class: 'stack', novalidate: true },
     h('fieldset', { class: 'field', style: 'border:0;margin:0;padding:0' }, h('legend', null, 'סוג פעילות'),
       h('div', { class: 'seg', role: 'group', 'aria-label': 'סוג פעילות' }, CARDIO.map(([id, name]) => h('button', { type: 'button', 'aria-pressed': String(cform.type === id), onclick: () => { cform.type = id; render(); setTimeout(() => { const b = $(`[data-k="cd-${id}"]`); if (b) b.focus(); }, 0); }, 'data-k': 'cd-' + id }, name)))),
@@ -1460,12 +1529,14 @@ function renderCardio() {
     h('div', { class: 'wform' },
       h('div', { class: 'field' }, h('label', { for: 'cd-min' }, 'דקות'), minIn),
       h('div', { class: 'field' }, h('label', { for: 'cd-km' }, 'מרחק (ק"מ)'), kmIn),
-      h('button', { type: 'submit', class: 'btn primary' }, icon('plus'), 'הוספה')));
+      h('button', { type: 'submit', class: 'btn primary' }, icon('plus'), 'הוספה')),
+    h('div', { class: 'field' }, h('label', { for: 'cd-note' }, 'הערה (לא חובה)'), noteIn));
   form.addEventListener('submit', e => {
     e.preventDefault();
     const min = Math.round(+minIn.value || 0), km = Math.round((+kmIn.value || 0) * 10) / 10;
     if (min < 1 || min > 600) { toast('כמה דקות? בין 1 ל-600.'); minIn.focus(); return; }
     const c = { id: uid4(), type: cform.type, min, int: cform.int }; if (km > 0) c.km = km;
+    const note = noteIn.value.trim(); if (note) c.note = note;
     setCardio(date, list.concat(c)); render();
     toast(`נוספו ${min} דק׳ ${CARDIO_BY[c.type][1]} · כ-${f0(cardioKcal(c, p.weight))} ${KC}`);
   });
@@ -1477,7 +1548,7 @@ function renderCardio() {
       const t = CARDIO_BY[c.type] || CARDIO_BY.other;
       return h('li', { class: 'entry-row' },
         h('div', { class: 'entry', style: 'cursor:default' }, h('span', { class: 'n' }, t[1]),
-          h('span', { class: 'a num' }, `${f0(c.min)} דק׳` + (c.km ? ` · ${f1(c.km)} ק"מ` : '') + ` · ${INTENSITY[c.int ?? 1]}`),
+          h('span', { class: 'a num' }, `${f0(c.min)} דק׳` + (c.km ? ` · ${f1(c.km)} ק"מ` : '') + ` · ${INTENSITY[c.int ?? 1]}`, c.note ? h('span', { class: 'memo-t' }, ' · ✎ ' + c.note) : null),
           h('span', { class: 'k num' }, `כ-${f0(cardioKcal(c, p.weight))} ${KC}`)),
         state.readonly ? null : h('div', { class: 'entry-actions' }, h('button', { class: 'icon-btn sm del', type: 'button', 'aria-label': 'הסרת ' + t[1], onclick: () => {
           const before = list; setCardio(date, list.filter(x => x.id !== c.id)); render();
@@ -1570,6 +1641,92 @@ function renderOverview() {
       icon('next')));
   }
   return out;
+}
+/* ---------- full report to download (a standalone HTML file that can also be printed to PDF) ---------- */
+const RRANGES = [['7', 'שבוע', 7], ['30', 'חודש', 30], ['90', '3 חודשים', 90], ['all', 'הכול', 0]];
+let reportRange = '30';
+function reportCard() {
+  if (state.readonly && state.mode !== 'cloud') return null;
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'טווח הדו״ח' }, RRANGES.map(r =>
+    h('button', { type: 'button', 'aria-pressed': String(r[0] === reportRange), onclick: () => { reportRange = r[0]; render(); } }, r[1])));
+  return h('section', { class: 'card stack', 'aria-labelledby': 'rp-h' },
+    h('h2', { id: 'rp-h' }, 'דו״ח מלא להורדה'),
+    h('p', { class: 'muted small', style: 'margin:0' }, 'קובץ אחד עם כל מה שנרשם: אוכל לפי ארוחות, הערות, שקילות ומקום השקילה, צעדים, אירובי, ואימוני כוח עם סדר התרגילים. הקובץ נפתח בדפדפן, ואפשר להדפיס אותו או לשמור כ-PDF.'),
+    seg,
+    h('button', { class: 'btn primary', type: 'button', onclick: downloadReport }, icon('download'), 'הורדת הדו״ח'));
+}
+function downloadReport() {
+  const today = todayStr(), r = RRANGES.find(x => x[0] === reportRange) || RRANGES[1];
+  const allDates = Object.keys(state.days).concat((state.weights || []).map(w => w.date)).sort();
+  const from = r[2] ? addDays(today, -(r[2] - 1)) : (allDates[0] || today);
+  const html = buildReport(from, today);
+  const name = `tzalachat-report-${from}-to-${today}.html`;
+  try {
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    toast('הדו״ח ירד: ' + name);
+  } catch (e) { toast('ההורדה לא הצליחה כאן. נסו מהאתר או מהאפליקציה המותקנת.'); }
+}
+function buildReport(from, to) {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const p = state.profile, ws = gymWorkouts() || [], kg = p.weight;
+  const dates = []; for (let d = to; d >= from; d = addDays(d, -1)) dates.push(d);
+  const weights = (state.weights || []).filter(w => w.date >= from && w.date <= to).sort(byDate);
+  const fmtDate = d => DOW[parseYmd(d).getDay()] + ' ' + dfLong.format(parseYmd(d));
+  const time = ts => new Date(ts).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+  const gymByDay = {}; for (const w of ws) { const d = dkeyOf(w.start); if (d >= from && d <= to) (gymByDay[d] = gymByDay[d] || []).push(w); }
+  let logged = 0, kSum = 0, pSum = 0, stepsSum = 0, stepsDays = 0, cMin = 0, nGym = 0, gVol = 0;
+  const dayBlocks = [];
+  for (const d of dates) {
+    const day = state.days[d], gw = (gymByDay[d] || []).sort((a, b) => a.start - b.start);
+    if (!day && !gw.length) continue;
+    const entries = day ? day.entries : [], t = totals(entries);
+    if (entries.length) { logged++; kSum += t.k; pSum += t.p; }
+    if (day && day.steps) { stepsSum += day.steps; stepsDays++; }
+    const cardio = (day && day.cardio) || []; cMin += cardio.reduce((a, c) => a + (c.min || 0), 0);
+    let b = `<section class="day"><h3>${esc(fmtDate(d))}</h3>`;
+    if (entries.length) {
+      b += `<p class="sum">אכלת <b>${f0(t.k)}</b> מתוך ${f0(p.kcalTarget)} ${KC} · חלבון <b>${f0(t.p)}</b> מתוך ${f0(p.proteinTarget)} ${GR} · פחמימות ${f0(t.c)} ${GR} · שומן ${f0(t.f)} ${GR}</p>`;
+      b += '<table><thead><tr><th>ארוחה</th><th>מאכל</th><th>כמות</th><th>' + KC + '</th><th>חלבון</th><th>הערה</th></tr></thead><tbody>';
+      for (const m of MEALS) for (const e of entries.filter(x => x.meal === m.id))
+        b += `<tr><td>${esc(m.name)}</td><td>${esc(e.name)}</td><td>${esc(amountText(e))}</td><td>${f0(entryKcal(e))}</td><td>${f1(entryProt(e))}</td><td>${esc(e.memo || '')}</td></tr>`;
+      b += '</tbody></table>';
+    }
+    if (day && day.steps) b += `<p>צעדים: <b>${f0(day.steps)}</b> (כ-${f0(stepsBurn(day.steps, p).kcal)} ${KC} בהליכה)</p>`;
+    if (cardio.length) b += '<p>אירובי: ' + cardio.map(c => esc(`${(CARDIO_BY[c.type] || CARDIO_BY.other)[1]} ${c.min} דק׳` + (c.km ? `, ${c.km} ק"מ` : '') + `, ${INTENSITY[c.int ?? 1]}, כ-${f0(cardioKcal(c, kg))} ${KC}` + (c.note ? ` (${c.note})` : ''))).join(' · ') + '</p>';
+    for (const w of gw) {
+      nGym++; gVol += gymVol(w);
+      b += `<div class="gym"><p><b>אימון כוח</b> ${time(w.start)}–${time(w.end)} (${Math.round((w.end - w.start) / 60000)} דק׳)` + (w.day ? ` · ${esc(w.day)}` : '') + ` · נפח ${f0(gymVol(w))} ק"ג</p>`;
+      if (w.memo) b += `<p class="note">הערות לאימון: ${esc(w.memo)}</p>`;
+      b += '<ol>' + w.items.map(it => `<li><b>${esc(it.en || it.he)}</b>${it.en && it.he ? ' · ' + esc(it.he) : ''}: ` + it.sets.map(s => esc((s.w > 0 ? `${s.w}×${s.r}` : `${s.r} חזרות`) + (s.c > 0 ? ` (+${s.c})` : ''))).join(', ') + (it.memo ? `<br><span class="note">הערה: ${esc(it.memo)}</span>` : '') + '</li>').join('') + '</ol></div>';
+    }
+    if (day && day.note) b += `<p class="note">הערות ליום: ${esc(day.note)}</p>`;
+    dayBlocks.push(b + '</section>');
+  }
+  const wTable = weights.length ? '<table><thead><tr><th>תאריך</th><th>משקל</th><th>מקום</th><th>הערה</th></tr></thead><tbody>' +
+    weights.map(w => `<tr><td>${esc(fmtDate(w.date))}</td><td>${f1(w.kg)} ${KG}</td><td>${esc(w.place || '')}</td><td>${esc(w.note || '')}</td></tr>`).join('') + '</tbody></table>' : '<p>אין שקילות בתקופה.</p>';
+  const wChange = weights.length >= 2 ? `${weights[weights.length - 1].kg - weights[0].kg > 0 ? '+' : ''}${f1(weights[weights.length - 1].kg - weights[0].kg)} ${KG}` : '—';
+  return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>דו״ח צלחת ${esc(from)} עד ${esc(to)}</title>
+<style>body{font-family:system-ui,"Segoe UI",Arial,sans-serif;margin:0;padding:24px;color:#111c18;background:#fff;line-height:1.5;max-width:900px;margin-inline:auto}
+h1{margin:0 0 4px;font-size:26px}h2{margin:28px 0 8px;font-size:20px;border-bottom:2px solid #6b2e5f;padding-bottom:4px}h3{margin:0 0 6px;font-size:17px}
+.muted{color:#566360}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.box{background:#f2f5f3;border-radius:10px;padding:10px}.box b{display:block;font-size:20px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}th,td{text-align:start;padding:5px 6px;border-bottom:1px solid #d9e1dc;vertical-align:top}th{background:#f2f5f3}
+.day{border:1px solid #d9e1dc;border-radius:12px;padding:12px 14px;margin:12px 0;break-inside:avoid}.note{background:#f4e8f1;border-radius:8px;padding:6px 10px}.gym{border-inline-start:3px solid #2a78d6;padding-inline-start:10px;margin:8px 0}
+ol{margin:4px 0;padding-inline-start:22px}.sum{margin:0 0 4px}@media print{body{padding:0}.day{break-inside:avoid}}</style></head><body>
+<h1>דו״ח צלחת</h1><p class="muted">${esc(p.name || 'משתמש')} · ${esc(fmtDate(from))} עד ${esc(fmtDate(to))} · הופק ${esc(new Date().toLocaleString('he-IL'))}</p>
+<h2>סיכום</h2><div class="grid">
+<div class="box">ימים שנרשם בהם אוכל<b>${logged}</b></div>
+<div class="box">ממוצע קלוריות ביום<b>${logged ? f0(kSum / logged) : '—'}</b><span class="muted">יעד ${f0(p.kcalTarget)}</span></div>
+<div class="box">ממוצע חלבון ביום<b>${logged ? f0(pSum / logged) + ' ' + GR : '—'}</b><span class="muted">יעד ${f0(p.proteinTarget)} ${GR}</span></div>
+<div class="box">שינוי במשקל<b>${wChange}</b></div>
+<div class="box">ממוצע צעדים<b>${stepsDays ? f0(stepsSum / stepsDays) : '—'}</b></div>
+<div class="box">דקות אירובי<b>${f0(cMin)}</b></div>
+<div class="box">אימוני כוח<b>${nGym}</b><span class="muted">${nGym ? 'נפח ' + f0(gVol) + ' ק"ג' : ''}</span></div></div>
+<h2>שקילות</h2>${wTable}
+<h2>יום אחר יום</h2>${dayBlocks.length ? dayBlocks.join('\n') : '<p>אין רישומים בתקופה.</p>'}
+<p class="muted">ערכים תזונתיים לפי מאגר "צמרת" של משרד הבריאות. קלוריות הפעילות הן הערכה. הדו״ח למידע אישי ואינו ייעוץ רפואי.</p>
+</body></html>`;
 }
 function removeEntry(date, id) {
   const before = getDay(date).entries, e = before.find(x => x.id === id);
@@ -2175,11 +2332,15 @@ function syncWeighInFromProfile(kg) {
   const last = latestWeight(state.weights);
   if (!kg || (last && last.kg === kg)) return;
   const today = todayStr();
-  state.weights = state.weights.filter(w => w.date !== today).concat([{ date: today, kg, t: Date.now() }]).sort(byDate);
+  const old = state.weights.find(w => w.date === today) || {};   // keep that day's place and note
+  state.weights = state.weights.filter(w => w.date !== today).concat([{ ...old, date: today, kg, t: Date.now() }]).sort(byDate);
   persist(did('weights'));
 }
-function saveWeighIn(date, kg) {
-  state.weights = state.weights.filter(w => w.date !== date).concat([{ date, kg: Math.round(kg * 10) / 10, t: Date.now() }]).sort(byDate);
+function saveWeighIn(date, kg, extra) {
+  const old = state.weights.find(w => w.date === date) || {};
+  const rec = { ...old, date, kg: Math.round(kg * 10) / 10, t: Date.now() };   // keep anything else already on that day's weigh-in
+  for (const k of ['place', 'note']) { if (extra && extra[k]) rec[k] = extra[k]; else if (extra) delete rec[k]; }
+  state.weights = state.weights.filter(w => w.date !== date).concat([rec]).sort(byDate);
   persist(did('weights'));
   const res = applyLatestWeight();
   render();
@@ -2233,17 +2394,24 @@ function renderWeight() {
   const today = todayStr();
   const kgIn = h('input', { type: 'number', id: 'wt-kg', inputmode: 'decimal', step: 0.1, min: 25, max: 350, placeholder: f1(p.weight) });
   const dateIn = h('input', { type: 'date', id: 'wt-date', value: today, max: today });
+  // Where the weigh-in was (which gym's scale, home…): suggestions from earlier places, the last one prefilled.
+  const places = [...new Set([...state.weights].sort(byDate).reverse().map(w => w.place).filter(Boolean))];
+  const placeIn = h('input', { type: 'text', id: 'wt-place', list: 'wt-places', maxlength: 60, value: places[0] || '', placeholder: 'למשל: הולמס פלייס רמת גן, בבית' });
+  const noteIn = h('input', { type: 'text', id: 'wt-note', maxlength: 200, placeholder: 'למשל: אחרי אימון, עם בגדים' });
   const err = h('div', { class: 'err', role: 'alert' });
   const form = h('form', { class: 'wform', novalidate: true },
     h('div', { class: 'field' }, h('label', { for: 'wt-kg' }, 'משקל (' + KG + ')'), kgIn),
     h('div', { class: 'field' }, h('label', { for: 'wt-date' }, 'תאריך'), dateIn),
+    h('div', { class: 'field' }, h('label', { for: 'wt-place' }, 'איפה נשקלת? (חדר כושר, בית…)'), placeIn,
+      h('datalist', { id: 'wt-places' }, places.map(p => h('option', { value: p })))),
+    h('div', { class: 'field' }, h('label', { for: 'wt-note' }, 'הערה (לא חובה)'), noteIn),
     h('button', { type: 'submit', class: 'btn primary' }, 'שמירת שקילה'));
   form.addEventListener('submit', e => {
     e.preventDefault();
     const kg = parseFloat(kgIn.value);
     if (!(kg >= 25 && kg <= 350)) { err.textContent = 'צריך משקל בין 25 ל-350 ' + KG + '.'; return; }
     if (!dateIn.value || dateIn.value > today) { err.textContent = 'צריך תאריך של היום או לפני.'; return; }
-    saveWeighIn(dateIn.value, kg);
+    saveWeighIn(dateIn.value, kg, { place: placeIn.value.trim(), note: noteIn.value.trim() });
   });
   out.push(h('section', { class: 'card stack', 'aria-label': 'שקילה' }, h('h2', null, 'שקילה'),
     h('p', { class: 'muted small', style: 'margin:0' }, 'השקילה האחרונה מעדכנת את המשקל בפרופיל'
@@ -2286,7 +2454,8 @@ function renderWeight() {
       return h('li', { class: 'entry-row' },
         h('div', { class: 'entry' }, h('span', { class: 'n num' }, f1(w.kg) + ' ' + KG),
           h('span', { class: 'a' }, DOW[parseYmd(w.date).getDay()] + ' ' + dfShort.format(parseYmd(w.date))
-            + (d == null ? '' : Math.abs(d) < 0.05 ? ' · ללא שינוי' : ` · ${diffWords(d)} של ${f1(Math.abs(d))}`))),
+            + (d == null ? '' : Math.abs(d) < 0.05 ? ' · ללא שינוי' : ` · ${diffWords(d)} של ${f1(Math.abs(d))}`)
+            + (w.place ? ' · 📍 ' + w.place : ''), w.note ? h('span', { class: 'memo-t' }, ' · ✎ ' + w.note) : null)),
         state.readonly ? null : h('div', { class: 'entry-actions' },
           h('button', { class: 'icon-btn sm del', type: 'button', title: 'מחיקה', 'aria-label': 'מחיקת השקילה מ-' + dfShort.format(parseYmd(w.date)), onclick: () => removeWeighIn(w.date) }, icon('trash'))));
     })))));
@@ -2500,7 +2669,7 @@ async function deleteAll() {
 const sheet = { step: 'search', meal: 'b', date: null, food: null, entryId: null, editFoodId: null, query: '', unitIdx: 0, qty: 1 };
 // While the sheet is open the page behind it is inert; closing it returns focus to whatever opened it.
 let sheetOpener = null;
-const BEHIND_SHEET = ['#top', '#view', '#fab', '#skip'];
+const BEHIND_SHEET = ['#top', '#view', '#fab', '#skip', '#live'];
 function openSheet() {
   const sh = $('#sheet');
   if (sh.hidden) {
@@ -2574,10 +2743,13 @@ function renderSheet() {
     const q = h('input', { type: 'search', id: 'food-q', value: sheet.query, placeholder: "חיפוש: קוטג', שניצל, במבה…", autocomplete: 'off', 'aria-label': 'חיפוש מאכל',
       oninput: e => { sheet.query = e.target.value; renderResults(); } });
     body.replaceChildren(h('div', { class: 'field' }, q), h('div', { id: 'results-box' }),
-      h('button', { class: 'btn ghost', onclick: () => { sheet.step = 'custom'; renderSheet(); } }, 'לא מצאת? הוספת מאכל משלך'));
+      h('div', { class: 'row' },
+        h('button', { class: 'btn add', type: 'button', onclick: () => { sheet.combo = { name: '', items: [], q: '', editId: null }; sheet.step = 'combo'; renderSheet(); } }, icon('plus'), 'הרכבת מנה מכמה מאכלים'),
+        h('button', { class: 'btn ghost', onclick: () => { sheet.step = 'custom'; renderSheet(); } }, 'לא מצאת? הוספת מאכל משלך')));
     renderResults();
   } else if (sheet.step === 'amount') renderAmount(body, title);
   else if (sheet.step === 'analysis') renderAnalysis(body, title);
+  else if (sheet.step === 'combo') renderCombo(body, title);
   else renderCustom(body, title);
 }
 function renderResults() {
@@ -2604,7 +2776,8 @@ function renderResults() {
   box.replaceChildren(...kids);
 }
 function quickAdd(e) {
-  const entries = getDay(sheet.date).entries.concat([{ ...clone(e), id: uid4(), meal: sheet.meal, t: Date.now() }]);
+  const copy = { ...clone(e), id: uid4(), meal: sheet.meal, t: Date.now() }; delete copy.memo;   // a note belongs to the original entry
+  const entries = getDay(sheet.date).entries.concat([copy]);
   setDay(sheet.date, entries); closeSheet(); render(); toast(e.name + ' נוסף');
 }
 function pickFood(f) {
@@ -2660,12 +2833,15 @@ function renderAmount(body, title) {
   const srcTxt = { common: 'רשימת המאכלים הנפוצים (מאגר צמרת)', est: 'הערכה (אין פריט מתאים בצמרת)', tz: 'מאגר צמרת, משרד הבריאות', custom: 'מאכל שהוספת' }[f.src] || '';
   const mealSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'ארוחה' }, MEALS.map(m => h('button', { type: 'button', 'aria-pressed': String(sheet.meal === m.id),
     onclick: ev => { sheet.meal = m.id; for (const b of mealSeg.children) b.setAttribute('aria-pressed', String(b === ev.currentTarget)); } }, m.name)));
+  const oldEntry = editing ? getDay(sheet.date).entries.find(x => x.id === sheet.entryId) : null;
+  const memoIn = h('input', { type: 'text', id: 'en-memo', maxlength: 200, value: (oldEntry && oldEntry.memo) || '', placeholder: 'למשל: במסעדה, בלי שמן, אחרי אימון' });
   const save = () => {
     if (!(sheet.qty > 0)) { toast('צריך כמות גדולה מאפס'); return; }
     const u = unit();
     const entry = { id: sheet.entryId || uid4(), meal: sheet.meal, name: f.name, unit: { l: u.l, g: u.g, kind: u.kind }, qty: Math.round(sheet.qty * 100) / 100,
       g: Math.round(grams() * 10) / 10, v: f.v, src: f.src, code: f.src === 'custom' ? f.id : (f.code || ''), t: Date.now() };
     if (isModded(sheet.mods)) { entry.mods = sheet.mods.slice(); entry.note = modsNote(base, sheet.mods); }
+    const memo = memoIn.value.trim(); if (memo) entry.memo = memo;   // the user's own note (entry.note is the ingredient tweak)
     const day = getDay(sheet.date);
     const entries = editing ? day.entries.map(x => (x.id === entry.id ? entry : x)) : day.entries.concat([entry]);
     setDay(sheet.date, entries); closeSheet(); render(); toast(editing ? 'עודכן' : f.name + ' נוסף');
@@ -2683,6 +2859,7 @@ function renderAmount(body, title) {
       gramsTxt),
     prev,
     h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'ארוחה'), mealSeg),
+    h('div', { class: 'field' }, h('label', { for: 'en-memo' }, 'הערה (לא חובה)'), memoIn),
     h('div', { class: 'row' },
       h('button', { class: 'btn primary', style: 'flex:1', onclick: save }, editing ? 'שמירה' : 'הוספה'),
       editing ? h('button', { class: 'btn danger', onclick: () => { const d = sheet.date, id = sheet.entryId; closeSheet(); removeEntry(d, id); } }, 'הסרה מהיומן')
@@ -2710,8 +2887,87 @@ function partsPanel(base) {
   box.addEventListener('toggle', () => { sheet.partsOpen = box.open; });
   return box;
 }
+/* Build a dish from foods already in the lists (a cheese sandwich = bread + yellow cheese + …). It is saved as one of
+   "my foods", with its ingredients as parts, so later it can be added in one tap and each ingredient halved or left out. */
+function comboFromFood(f) {
+  return { name: f.name, editId: f.id, q: '', items: f.parts.map(([label, g, v]) => ({ f: { name: label, v, units: [] }, unitIdx: 0, qty: g })) };
+}
+function comboTotals(items) {
+  const sum = NUTR.map(() => 0), miss = NUTR.map(() => false); let tg = 0;
+  for (const it of items) {
+    const opts = unitOptions(it.f), u = opts[it.unitIdx] || opts[opts.length - 1], g = u.g * it.qty;
+    it.g = g; tg += g;
+    it.f.v.forEach((x, k) => { if (x == null) miss[k] = true; else sum[k] += x * g / 100; });
+  }
+  return { tg, sum, miss };
+}
+function renderCombo(body, title) {
+  const cb = sheet.combo || (sheet.combo = { name: '', items: [], q: '', editId: null });
+  title.textContent = cb.editId ? 'עריכת מנה' : 'הרכבת מנה';
+  const nameIn = h('input', { type: 'text', id: 'cb-name', maxlength: 60, value: cb.name, placeholder: "למשל: סנדוויץ' גבינה צהובה", oninput: e => { cb.name = e.target.value; } });
+  const totalsBox = h('div', { class: 'preview', 'aria-live': 'polite' });
+  const drawTotals = () => {
+    const t = comboTotals(cb.items), cell = (val, lbl) => h('div', null, h('div', { class: 'v num' }, val), h('div', { class: 'l' }, lbl));
+    totalsBox.replaceChildren(cell(f0(t.sum[0]), KC), cell(f1(t.sum[1]), 'חלבון ' + GR), cell(f1(t.sum[2]), 'פחמימות ' + GR), cell(fg(t.tg), 'גרם במנה'));
+  };
+  const list = h('ul', { class: 'combo-list' }, cb.items.map((it, i) => {
+    const opts = unitOptions(it.f);
+    if (it.unitIdx >= opts.length) it.unitIdx = opts.length - 1;
+    const sel = h('select', { id: 'cb-u-' + i, 'aria-label': 'יחידה ל' + it.f.name, onchange: e => { const wasG = opts[it.unitIdx].kind === 'gram'; it.unitIdx = +e.target.value;
+      const isG = opts[it.unitIdx].kind === 'gram'; if (isG && !wasG) it.qty = Math.round(it.g || 100); else if (!isG && wasG) it.qty = 1; qty.value = it.qty; drawTotals(); } },
+      opts.map((o, k) => h('option', { value: k, selected: k === it.unitIdx }, o.show)));
+    const qty = h('input', { type: 'number', id: 'cb-q-' + i, inputmode: 'decimal', min: 0, step: 'any', value: it.qty, 'aria-label': 'כמות ל' + it.f.name,
+      oninput: e => { const n = parseFloat(e.target.value); it.qty = isFinite(n) && n > 0 ? n : 0; drawTotals(); } });
+    return h('li', { class: 'combo-item' },
+      h('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:nowrap' }, h('b', null, it.f.name),
+        h('button', { class: 'icon-btn sm del', type: 'button', 'aria-label': 'הסרת ' + it.f.name, onclick: () => { cb.items.splice(i, 1); renderSheet(); } }, icon('trash'))),
+      h('div', { class: 'combo-amt' }, qty, sel));
+  }));
+  const q = h('input', { type: 'search', id: 'cb-search', value: cb.q, placeholder: 'הוספת רכיב: לחם, גבינה צהובה, עגבנייה…', autocomplete: 'off', 'aria-label': 'חיפוש רכיב',
+    oninput: e => { cb.q = e.target.value; drawRes(); } });
+  const res = h('ul', { class: 'results' });
+  const drawRes = () => {
+    const s = cb.q.trim();
+    res.replaceChildren(...(s ? searchFoods(s).slice(0, 8).map(f => h('li', null, h('button', { class: 'res', type: 'button', onclick: () => {
+      const opts = unitOptions(f), ui = defaultUnitIdx(opts, f.spoon);
+      cb.items.push({ f, unitIdx: ui, qty: opts[ui].kind === 'gram' ? 100 : 1 }); cb.q = ''; renderSheet();
+      setTimeout(() => { const x = $('#cb-search'); if (x) x.focus(); }, 30);
+    } }, h('span', { class: 'n' }, f.name), h('span', { class: 'd num' }, `${f0(f.v[0])} ${KC} ל-100 ${GR}`)))) : []));
+  };
+  const err = h('div', { class: 'err', role: 'alert' });
+  const save = () => {
+    const name = cb.name.trim();
+    if (!name) { err.textContent = 'צריך שם למנה.'; nameIn.focus(); return; }
+    if (cb.items.length < 2) { err.textContent = 'צריך לפחות שני רכיבים.'; return; }
+    const t = comboTotals(cb.items);
+    if (!(t.tg > 0)) { err.textContent = 'צריך כמות לכל רכיב.'; return; }
+    const v = t.sum.map((x, k) => (t.miss[k] ? null : Math.round(x / t.tg * 1000) / 10));
+    const parts = cb.items.filter(it => it.g > 0).map(it => {
+      const opts = unitOptions(it.f), u = opts[it.unitIdx];
+      const label = u.kind === 'gram' ? it.f.name : `${it.f.name} (${it.qty === 1 ? '' : f1(it.qty) + ' × '}${u.l.replace(/\s*\(.*\)$/, '')})`;
+      return [label, Math.round(it.g * 10) / 10, it.f.v];
+    });
+    const food = { id: cb.editId || uid4(), name, v, serv: { label: `מנה (${fg(t.tg)} ${GR})`, g: Math.round(t.tg * 10) / 10 }, parts };
+    if (cb.editId) state.custom = state.custom.map(x => (x.id === food.id ? { ...x, ...food } : x));
+    else state.custom = state.custom.concat([food]);
+    indexCustom(); persist(did('custom'));
+    sheet.combo = null;
+    if (cb.editId) { toast('המנה עודכנה'); leaveCustomEdit(food.id); return; }
+    toast('המנה נשמרה במאכלים שלך'); pickFood(customIndex.find(x => x.id === food.id));
+  };
+  body.replaceChildren(
+    h('p', { class: 'muted small', style: 'margin:0' }, 'בוחרים את הרכיבים מהרשימות ואת הכמות של כל אחד. המנה נשמרת במאכלים שלך, ובפעם הבאה מוסיפים אותה בלחיצה אחת, ואפשר להוריד או לחצות רכיב.'),
+    h('div', { class: 'field' }, h('label', { for: 'cb-name' }, 'שם המנה'), nameIn),
+    cb.items.length ? list : h('p', { class: 'muted', style: 'margin:0' }, 'עוד אין רכיבים. חפשו למטה והוסיפו.'),
+    h('div', { class: 'field' }, h('label', { for: 'cb-search' }, 'הוספת רכיב'), q), res,
+    totalsBox, err,
+    h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', style: 'flex:1', onclick: save }, cb.editId ? 'שמירה' : 'שמירה והוספה ליומן'),
+      h('button', { class: 'btn', type: 'button', onclick: () => { const id = cb.editId; sheet.combo = null; if (id) leaveCustomEdit(id); else { sheet.step = 'search'; renderSheet(); } } }, cb.editId ? 'ביטול' : 'חזרה')));
+  drawTotals(); drawRes();
+}
 function renderCustom(body, title) {
   const editing = sheet.editFoodId ? state.custom.find(x => x.id === sheet.editFoodId) : null;
+  if (editing && editing.parts) { sheet.combo = comboFromFood(editing); sheet.step = 'combo'; return renderCombo(body, title); }   // a dish: edit its ingredients
   const isServ0 = !!(editing && editing.serv);
   // Prefill: stored values are per 100 g; show them per serving when the food was entered that way.
   const pre = i => {
