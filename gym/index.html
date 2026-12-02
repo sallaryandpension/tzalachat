@@ -100,6 +100,9 @@ input { font: inherit; }
 .hrow .date { font-family: var(--f-display); font-weight: 700; text-align: center; min-width: 3.2rem; line-height: 1.15; background: var(--surface-2); border-radius: 10px; padding: 6px 4px; }
 .hrow .date b { display: block; font-size: 1.35rem; }
 .hrow .names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.who { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface-2); border-radius: 12px; padding: 6px 6px 6px 14px; padding-inline-start: 14px; }
+.who-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px; }
+.who-list .btn { justify-content: flex-start; }
 .acct { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
 .resume { display: flex; align-items: center; gap: 12px; background: var(--accent); color: var(--on-accent); border: 0; border-radius: var(--r); padding: 12px 16px; text-align: start; width: 100%; box-shadow: var(--shadow); }
 .resume b { display: block; }
@@ -539,6 +542,20 @@ const icon = name => h('span', { 'aria-hidden': 'true', style: 'display:inline-f
 const S = { loaded: false, slow: false, history: [], current: null, view: 'home', reportStart: null, timerOpen: null, fresh: null };
 let mode = 'local', DB = null, UID = null;
 const LS_KEY = 'gymlog-v1';
+/* Whose log: צלחת can keep several people on one account. Each person's documents start with "p-<id>-"
+   (the first person keeps the plain names), and צלחת (same site) tells us who is active in tzalachat-active. */
+const ACTIVE_KEY = 'tzalachat-active', CUR_KEY = 'tzalachat-current';
+let WHO = { pid: 'main', name: '', people: [] };
+const PFX = () => (WHO.pid === 'main' ? '' : 'p-' + WHO.pid + '-');
+const lsKey = () => LS_KEY + (WHO.pid === 'main' ? '' : ':' + WHO.pid);
+function readWho() {
+  let a = null; try { a = JSON.parse(localStorage.getItem(ACTIVE_KEY) || 'null'); } catch (e) { /* ignore */ }
+  const ok = a && Array.isArray(a.people) && (mode === 'cloud' ? !!CLOUD_USER && a.uid === CLOUD_USER.uid : mode === 'local' && !a.uid);
+  if (!ok) { WHO = { pid: 'main', name: '', people: [] }; return; }
+  const people = a.people.filter(p => p && /^[a-z0-9]+$/.test(p.id));
+  let pid = people.some(p => p.id === a.pid) ? a.pid : people.some(p => p.id === 'main') ? 'main' : (people[0] || { id: 'main' }).id;
+  WHO = { pid, name: (people.find(p => p.id === pid) || {}).name || '', people };
+}
 
 /* ---------- storage: private rows in the viewer's Claude account, a Firebase account (website build), or this browser ---------- */
 let AUTH = null, FS = null, CLOUD_USER = null, authEpoch = 0;
@@ -566,14 +583,15 @@ async function loadDb() {
   clearTimeout(timer); S.loaded = true; S.slow = false; render();
 }
 function readDocs(docs) {
-  const hist = []; let cur = null;
+  const hist = []; let cur = null, pf = PFX();
   S.plan = null;
   for (const d of docs) {
-    const data = d.data(); if (!data) continue;
-    if (d.id === 'gym-plan') { if (Array.isArray(data.days)) S.plan = clone(data); }
-    else if (d.id === 'gym-settings') S.settings = { prog: !!data.prog, equip: data.equip || null, vib: data.vib || 'one' };
-    else if (d.id === 'gym-current') cur = data;
-    else if (d.id.startsWith('gym-w-')) hist.push(data);
+    if (!d.id.startsWith(pf)) continue;
+    const id = d.id.slice(pf.length), data = d.data(); if (!data) continue;
+    if (id === 'gym-plan') { if (Array.isArray(data.days)) S.plan = clone(data); }
+    else if (id === 'gym-settings') S.settings = { prog: !!data.prog, equip: data.equip || null, vib: data.vib || 'one' };
+    else if (id === 'gym-current') cur = data;
+    else if (id.startsWith('gym-w-')) hist.push(data);
   }
   S.history = hist.filter(validWorkout).sort((a, b) => b.start - a.start);
   S.current = cur && validWorkout(cur) ? clone(cur) : null;
@@ -596,17 +614,20 @@ function initCloud() {
     Object.assign(S, { history: [], current: null, plan: null, settings: { prog: false }, planChoosing: false, loaded: false, slow: false, loadError: false, view: 'home', needLogin: false });
     CLOUD_USER = user;
     if (!user) { S.needLogin = true; S.loaded = true; render(); return; }
-    render();
-    const timer = setTimeout(() => { if (!S.loaded && epoch === authEpoch) { S.slow = true; render(); } }, 10000);
-    try {
-      const id = firebase.firestore.FieldPath.documentId();
-      const snap = await cloudCol().where(id, '>=', 'gym-').where(id, '<', 'gym.').get();
-      if (epoch !== authEpoch) return;
-      readDocs(snap.docs);
-    } catch (e) { if (epoch === authEpoch) S.loadError = true; }
-    clearTimeout(timer);
-    if (epoch === authEpoch) { S.loaded = true; S.slow = false; render(); }
+    readWho(); render();
+    await loadCloud(epoch);
   });
+}
+async function loadCloud(epoch) {
+  const timer = setTimeout(() => { if (!S.loaded && epoch === authEpoch) { S.slow = true; render(); } }, 10000);
+  try {
+    const id = firebase.firestore.FieldPath.documentId(), pf = PFX();
+    const snap = await cloudCol().where(id, '>=', pf + 'gym-').where(id, '<', pf + 'gym.').get();
+    if (epoch !== authEpoch) return;
+    readDocs(snap.docs);
+  } catch (e) { if (epoch === authEpoch) S.loadError = true; }
+  clearTimeout(timer);
+  if (epoch === authEpoch) { S.loaded = true; S.slow = false; render(); }
 }
 async function signOutCloud() {
   if (S.current) saveCurrent(true);
@@ -628,17 +649,18 @@ function authError(e) {
 }
 function validWorkout(w) { return w && typeof w.start === 'number' && Array.isArray(w.items); }
 function useLocal() {
-  mode = 'local';
+  mode = 'local'; readWho();
   try {
-    const o = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    const o = JSON.parse(localStorage.getItem(lsKey()) || 'null');
     if (o) { S.history = (o.history || []).filter(validWorkout).sort((a, b) => b.start - a.start); S.current = validWorkout(o.current) ? o.current : null; S.plan = o.plan && Array.isArray(o.plan.days) ? o.plan : null; S.settings = { prog: !!(o.settings && o.settings.prog), equip: (o.settings && o.settings.equip) || null, vib: (o.settings && o.settings.vib) || 'one' }; restoreRest(); }
   } catch (e) { /* storage blocked: start empty */ }
   S.loaded = true; render();
 }
-function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify({ history: S.history, current: S.current, plan: S.plan, settings: S.settings })); } catch (e) { /* ignore */ } }
+function saveLocal() { try { localStorage.setItem(lsKey(), JSON.stringify({ history: S.history, current: S.current, plan: S.plan, settings: S.settings })); } catch (e) { /* ignore */ } }
 const writes = {};
-function save(docId, body) {
+function save(docId0, body) {
   if (mode === 'local') return saveLocal();
+  const docId = PFX() + docId0;
   if (mode === 'cloud') {
     // Firestore queues writes locally (also offline) and keeps their order, so no queue of our own is needed.
     if (!CLOUD_USER) return;
@@ -962,7 +984,7 @@ function notifyPanel() {
   return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'), closed, vib,
     h('span', { class: 'small', style: 'opacity:.6' }, 'גרסה ' + APP_VER));   // tells which version the phone is running
 }
-const APP_VER = '2026-12-01e';   // bump with each site upload
+const APP_VER = '2026-12-02a';   // bump with each site upload
 // Wake up exactly when the rest ends, not on the next 250 ms tick (background pages tick rarely).
 let endTO = null;
 function scheduleEnd() {
@@ -1072,6 +1094,30 @@ function drawNav() {
   items.push(item('stats', 'ניתוח', 'chart', () => go('stats')));
   nav.replaceChildren(h('div', { class: 'in' }, items));
 }
+function chooseWho() {
+  dialog('של מי היומן?', h('div', { class: 'who-list' }, WHO.people.map(p => h('button', { type: 'button', class: 'btn' + (p.id === WHO.pid ? ' primary' : ''), 'aria-pressed': String(p.id === WHO.pid), onclick: () => switchWho(p.id) }, h('bdi', null, p.name)))),
+    [{ label: 'ביטול', fn: closeModal }]);
+}
+// Each person keeps their own workouts, plan and settings. Switching here also switches צלחת on this device.
+async function switchWho(pid) {
+  closeModal();
+  if (pid === WHO.pid) return;
+  if (S.current) saveCurrent(true);
+  if (S.plan) save('gym-plan', S.plan);
+  if (S.settings) save('gym-settings', S.settings);
+  clearTimeout(curTimer); clearTimeout(planT); clearTimeout(setT); stopTimer(); releaseWake();
+  WHO = { ...WHO, pid, name: (WHO.people.find(p => p.id === pid) || {}).name || '' };
+  try {
+    localStorage.setItem(CUR_KEY, pid);
+    const a = JSON.parse(localStorage.getItem(ACTIVE_KEY) || 'null'); if (a) { a.pid = pid; a.name = WHO.name; localStorage.setItem(ACTIVE_KEY, JSON.stringify(a)); }
+  } catch (e) { /* ignore */ }
+  Object.assign(S, { history: [], current: null, plan: null, settings: { prog: false }, planChoosing: false, view: 'home', loaded: false, loadError: false });
+  render();
+  if (mode === 'cloud') await loadCloud(authEpoch);
+  else if (mode === 'local') useLocal();
+  else await loadDb();
+  toast('היומן של ' + (WHO.name || 'המשתמש הראשי'));
+}
 function weekKpis() {
   const now = new Date(), ws = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay()).getTime();
   const wk = S.history.filter(w => w.start >= ws), vol = wk.reduce((a, w) => a + stats(w).vol, 0);
@@ -1089,6 +1135,8 @@ function renderHome() {
   const prev = S.history[0], out = [];
   out.push(h('header', { class: 'hero' }, plates(), h('h1', null, 'יומן כושר'),
     h('p', { class: 'muted', style: 'margin:0' }, 'רושמים משקל וחזרות לכל סט, והיומן זוכר מה עשית בפעם הקודמת.')));
+  if (WHO.people.length > 1) out.push(h('div', { class: 'who' }, h('span', null, 'היומן של ', h('b', null, h('bdi', null, WHO.name || 'המשתמש הראשי'))),
+    h('button', { class: 'btn ghost', type: 'button', onclick: chooseWho }, icon('swap'), 'החלפה')));
   if (S.loadError) out.push(h('p', { class: 'start-card', role: 'alert' }, 'לא הצלחנו לקרוא את היומן מהחשבון. רעננו את הדף בעוד רגע.'));
   const card = h('section', { class: 'start-card' });
   if (S.current) {
