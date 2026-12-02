@@ -713,7 +713,7 @@ function installCard() {
 const state = {
   mode: 'loading', loaded: false, slow: false, readonly: false, dbError: null,
   all: {}, pid: null, newUser: false,   // every user's data by user id; pid = who is using the app now
-  gym: [],   // finished workouts from the gym log, account-wide (website only)
+  gymBy: {},   // the gym log's workouts per person: { pid: { list, cur, vib, ids } } (website only)
   common: [], tz: [], tzLoaded: false, tzLoading: null, foodsError: false, commonCodes: new Set(),
   view: 'today', date: todayStr(), weekOff: 0, monthOff: 0, demo: { week: false, month: false }
 };
@@ -874,7 +874,7 @@ const cloudCol = () => FS.collection('users').doc(CLOUD_USER.uid).collection('do
 function resetData() {
   writeEpoch++;
   for (const k of Object.keys(writes)) delete writes[k];
-  Object.assign(state, { all: {}, gym: [], gymCur: null, pid: null, newUser: false, loaded: false, slow: false, readonly: false, dbError: null });
+  Object.assign(state, { all: {}, gymBy: {}, pid: null, newUser: false, loaded: false, slow: false, readonly: false, dbError: null });
   migrated.clear(); indexCustom();
 }
 function initCloud() {
@@ -1012,16 +1012,26 @@ function welcomeBlock(syncLine) {
       h('li', null, icon('cloud'), h('span', null, h('b', null, 'תמיד איתך'), h('br'), syncLine))));
 }
 
+const GYM_ID = /^(?:p-([a-z0-9]+)-)?gym-(.+)$/;
+const myGym = () => state.gymBy[state.pid] || { list: [], cur: null, vib: 'one', ids: [] };
+const gymLsKey = pid => 'gymlog-v1' + (pid === 'main' ? '' : ':' + pid);
 function subscribe(col) {
   const timer = setTimeout(() => { if (!state.loaded) { state.slow = true; render(); } }, 10000);
   return col.onSnapshot(snap => {
     if (!state.loaded && snap.metadata.fromCache && snap.empty) return;   // wait for the store before choosing a user
-    const all = {}, gym = []; let gymCur = null;
+    const all = {}, gymBy = {};
     for (const d of snap.docs) {
       const data = d.data();
-      if (data && d.id.startsWith('gym-w-')) { gym.push(data); continue; }   // finished workouts from the gym log (same account)
-      if (d.id === 'gym-current') { gymCur = data || null; continue; }   // a workout in progress, with its rest timer
-      if (d.id === 'gym-settings') { state.gymVib = (data && data.vib) || 'one'; continue; }   // the vibration chosen in the gym log
+      // The gym log's documents, per person: gym-… for the first user, p-<id>-gym-… for the others.
+      const gm = GYM_ID.exec(d.id);
+      if (gm) {
+        const gp = gm[1] || 'main', g = gymBy[gp] || (gymBy[gp] = { list: [], cur: null, vib: 'one', ids: [] }), k = gm[2];
+        g.ids.push(d.id);
+        if (data && k.startsWith('w-')) g.list.push(data);                  // finished workouts
+        else if (k === 'current') g.cur = data || null;                    // a workout in progress, with its rest timer
+        else if (k === 'settings') g.vib = (data && data.vib) || 'one';    // the vibration chosen in the gym log
+        continue;
+      }
       const info = parseDocId(d.id); if (!data || !info) continue;
       const b = all[info.pid] || (all[info.pid] = blank());
       if (info.kind === 'profile') b.profile = clone(data);
@@ -1041,8 +1051,11 @@ function subscribe(col) {
     }
     if (state.pid && state.newUser && !all[state.pid]) all[state.pid] = state.all[state.pid] || blank();
     state.all = all;
-    state.gym = gym.filter(w => w && typeof w.start === 'number' && Array.isArray(w.items)).sort((a, b) => b.start - a.start);
-    state.gymCur = gymCur && Array.isArray(gymCur.items) ? clone(gymCur) : null; updateLiveBar();
+    for (const g of Object.values(gymBy)) {
+      g.list = g.list.filter(w => w && typeof w.start === 'number' && Array.isArray(w.items)).sort((a, b) => b.start - a.start);
+      g.cur = g.cur && Array.isArray(g.cur.items) ? clone(g.cur) : null;
+    }
+    state.gymBy = gymBy; updateLiveBar();
     const first = !state.loaded; state.loaded = true;
     if (first) state.pid = pickInitialPid();
     else if (state.pid && !state.newUser && !(all[state.pid] && all[state.pid].profile)) state.pid = null;   // user removed elsewhere
@@ -1241,6 +1254,17 @@ function render() {
   else kids.push(...renderProfile(false), reportCard());
   kids.push(h('p', { class: 'foot' }, storageNote(), ' · ערכים תזונתיים: מאגר "צמרת", משרד הבריאות'));
   view.replaceChildren(...kids);
+  shareActive();
+}
+// The gym log (./gym/, same site) reads this to log workouts for the person who is active here.
+let sharedActive = '';
+function shareActive() {
+  if (state.mode === 'db' || !state.pid) return;
+  const me = state.all[state.pid];
+  const v = JSON.stringify({ uid: state.mode === 'cloud' && CLOUD_USER ? CLOUD_USER.uid : null, pid: state.pid,
+    name: me && me.profile ? displayName({ id: state.pid, name: me.profile.name }) : '', people: people().map(p => ({ id: p.id, name: displayName(p) })) });
+  if (v === sharedActive) return;
+  sharedActive = v; try { localStorage.setItem('tzalachat-active', v); } catch (e) {}
 }
 /* ---------- USERS: who is using the app ---------- */
 const syncText = () => state.mode === 'db' ? 'היומן נשמר בחשבון Claude שלך, פרטי לך בלבד.' : state.mode === 'cloud' ? 'היומן נשמר בחשבון שלך ומסתנכרן בין הטלפון למחשב.' : 'היומן נשמר בדפדפן הזה, בלי הרשמה.';
@@ -1440,11 +1464,11 @@ const dayCardio = date => getDay(date).cardio || [];
 // Strength workouts from the gym log: about 5 MET for a typical session (net 4).
 const gymKcal = (w, kg) => Math.max(0, 4 * kg * (w.end - w.start) / 3.6e6);
 const gymVol = w => w.items.reduce((a, it) => a + it.sets.reduce((b, s) => b + (s.w || 0) * (s.r || 0), 0), 0);
-// The gym log keeps workouts per account, so they belong to the account's main user.
+// Each person on the account has their own gym log (the gym log asks צלחת who is active).
 function gymWorkouts() {
-  if (state.pid !== 'main') return null;
-  if (state.mode === 'cloud') return state.gym || [];
-  if (state.mode === 'local') { try { const o = JSON.parse(localStorage.getItem('gymlog-v1') || 'null'); return o && Array.isArray(o.history) ? o.history : []; } catch (e) { return []; } }
+  if (!state.pid) return null;
+  if (state.mode === 'cloud') return myGym().list;
+  if (state.mode === 'local') { try { const o = JSON.parse(localStorage.getItem(gymLsKey(state.pid)) || 'null'); return o && Array.isArray(o.history) ? o.history : []; } catch (e) { return []; } }
   return null;   // inside Claude the gym log is a separate artifact
 }
 const GYM_ARTIFACT = 'https://claude.ai/artifact/TQhgESJLQk5gNdwvBqddU5';
@@ -1486,11 +1510,11 @@ function renderHome() {
   ];
 }
 /* Active workout bar: the gym log keeps its open workout (and rest timer) in gym-current, so every screen can show it
-   and alert when the rest ends, even while the person logs food between sets. Website, main user only. */
+   and alert when the rest ends, even while the person logs food between sets. Website only, for the active person. */
 let liveAlerted = 0, liveTick = null, liveAC = null;
 document.addEventListener('pointerdown', () => { try { liveAC = liveAC || new (window.AudioContext || window.webkitAudioContext)(); if (liveAC.state === 'suspended') liveAC.resume(); } catch (e) { /* no audio */ } }, { passive: true });
 const GYM_VIBS = { one: [450], two: [200, 120, 200], three: [250, 120, 250, 120, 250] };
-const liveVib = () => GYM_VIBS[state.gymVib] || GYM_VIBS.one;
+const liveVib = () => GYM_VIBS[myGym().vib] || GYM_VIBS.one;
 function liveBeep() {   // vibration only (no sound, by request), as chosen in the gym log
   try { if (navigator.vibrate) navigator.vibrate(liveVib()); } catch (e) { /* ignore */ }
 }
@@ -1503,7 +1527,7 @@ function liveNotify(label) {
 }
 function updateLiveBar() {
   const el = $('#live'); if (!el) return;
-  const g = state.gymCur, show = !!g && state.mode === 'cloud' && state.pid === 'main' && !!state.profile && !state.needLogin;
+  const g = state.pid ? myGym().cur : null, show = !!g && state.mode === 'cloud' && !!state.profile && !state.needLogin;
   document.body.classList.toggle('has-live', show);
   if (!show) { el.hidden = true; clearInterval(liveTick); liveTick = null; return; }
   el.hidden = false;
@@ -1825,7 +1849,7 @@ function renderEnergy() {
       row('תנועה יומיומית ושאר הגוף', daily, 'var(--fat)', daily + natHw < 0 ? 'יצא נמוך מאפס גם עם הטווח: ייתכן שחלק מהאוכל לא נרשם' : daily < 0 ? 'קרוב לאפס, בתוך טווח הטעות' : 'עמידה, סידורים, תנועה בלי אימון')),
     h('h3', null, 'פעילות גופנית (ממוצע ליום)'),
     actRows.length ? h('div', { class: 'src-list en-rows' }, actRows) : h('p', { class: 'muted', style: 'margin:0' }, 'לא נרשמו צעדים, אירובי או אימונים בתקופה הזו.'),
-    !e.act.gymKnown ? h('p', { class: 'muted small', style: 'margin:0' }, state.mode === 'db' ? 'אימוני חדר הכושר לא נכנסים לחישוב בגרסה הזו, כי יומן הכושר שמור בנפרד.' : 'אימוני חדר הכושר נספרים רק אצל המשתמש הראשון בחשבון.') : null,
+    !e.act.gymKnown ? h('p', { class: 'muted small', style: 'margin:0' }, 'אימוני חדר הכושר לא נכנסים לחישוב בגרסה הזו, כי יומן הכושר שמור בנפרד.') : null,
     h('p', { class: 'muted small', style: 'margin:0' }, 'הפעילות מחושבת בנוסחאות ממוצעות (MET), והשריפה הטבעית היא מה שנשאר מתוך ההערכה הכוללת. הליכה או טיול שנרשמו ביום שיש בו צעדים לא נספרים פעמיים.')));
 
   // The data behind it
@@ -2876,12 +2900,14 @@ function renderProfile(onboarding) {
         h('span', { class: 'muted small' }, 'אייקון במסך הבית, חלון משלה, עובדת גם בלי אינטרנט.')) : null,
       h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: logout }, 'יציאה מהמשתמש'),
         h('span', { class: 'muted small' }, 'חוזרים לרשימת המשתמשים. משם אפשר להיכנס למשתמש אחר או להוסיף משתמש חדש.')),
-      h('div', { class: 'row' }, delBtn, h('span', { class: 'muted small' }, 'מוחק את הפרופיל, היומן והמאכלים של המשתמש הזה בלבד. אי אפשר לשחזר.'))));
+      h('div', { class: 'row' }, delBtn, h('span', { class: 'muted small' }, 'מוחק את הפרופיל, היומן, המאכלים והאימונים של המשתמש הזה בלבד. אי אפשר לשחזר.'))));
   }
   return out;
 }
 async function deleteAll() {
   const ids = ['profile', 'custom', 'weights', ...Object.keys(state.days).map(d => 'day-' + d)].map(did);
+  if (state.mode === 'cloud' && CLOUD_USER) for (const id of myGym().ids) cloudCol().doc(id).delete().catch(() => {});   // their gym log too
+  if (state.mode === 'local') { try { localStorage.removeItem(gymLsKey(state.pid)); } catch (e) {} }
   delete state.all[state.pid];
   for (const id of ids) persist(id);
   state.pid = null; state.newUser = false; indexCustom(); rememberPid(LOGGED_OUT);
