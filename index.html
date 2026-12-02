@@ -15,7 +15,7 @@
   --accent: #6b2e5f; --accent-hover: #56224c; --accent-soft: #f4e8f1; --accent-ink: #5f2855; --on-accent: #ffffff;
   --hero: #3b1736; --hero-ink: #ffffff; --hero-muted: #e9d9e5; --hero-line: rgba(255, 255, 255, 0.18);
   --hero-track: rgba(255, 255, 255, 0.15); --hero-ring: #f6b9de; --hero-over: #ffb2a6; --hero-protein: #9cc8ff; --hero-chip: rgba(255, 255, 255, 0.1);
-  --protein: #2a78d6; --carb: #eb6834; --fat: #1baf7a; --steps: #6250d6;
+  --protein: #2a78d6; --carb: #eb6834; --fat: #1baf7a; --steps: #6250d6; --on-steps: #ffffff;
   --good: #0ca30c; --good-ink: #006300; --warn: #fab219; --warn-ink: #774b00; --bad: #d03b3b; --bad-ink: #b02121;
   --scrim: rgba(12, 20, 17, 0.5); --on-series: #ffffff;
   --shadow: 0 1px 2px rgba(17, 28, 24, 0.05), 0 2px 10px rgba(17, 28, 24, 0.04);
@@ -34,7 +34,7 @@
     --accent: #dca0cc; --accent-hover: #e9bbdc; --accent-soft: #2f2030; --accent-ink: #ebc0df; --on-accent: #22101d;
     --hero: #2f1a2c; --hero-ink: #fbf3f8; --hero-muted: #dcc6d6; --hero-line: rgba(255, 255, 255, 0.14);
     --hero-track: rgba(255, 255, 255, 0.12); --hero-ring: #f2a9d6; --hero-over: #ffa596; --hero-protein: #8cbcff; --hero-chip: rgba(255, 255, 255, 0.08);
-    --protein: #3987e5; --carb: #d95926; --fat: #199e70; --steps: #9085e9;
+    --protein: #3987e5; --carb: #d95926; --fat: #199e70; --steps: #9085e9; --on-steps: #10151a;
     --good: #0ca30c; --good-ink: #4cc84c; --warn: #fab219; --warn-ink: #f6c453; --bad: #e66767; --bad-ink: #f39a9a;
     --scrim: rgba(0, 0, 0, 0.62); --shadow: 0 1px 2px rgba(0, 0, 0, 0.45); --shadow-lift: 0 8px 24px rgba(0, 0, 0, 0.5);
     color-scheme: dark;
@@ -47,7 +47,7 @@
   --accent: #dca0cc; --accent-hover: #e9bbdc; --accent-soft: #2f2030; --accent-ink: #ebc0df; --on-accent: #22101d;
   --hero: #2f1a2c; --hero-ink: #fbf3f8; --hero-muted: #dcc6d6; --hero-line: rgba(255, 255, 255, 0.14);
   --hero-track: rgba(255, 255, 255, 0.12); --hero-ring: #f2a9d6; --hero-over: #ffa596; --hero-protein: #8cbcff; --hero-chip: rgba(255, 255, 255, 0.08);
-  --protein: #3987e5; --carb: #d95926; --fat: #199e70; --steps: #9085e9;
+  --protein: #3987e5; --carb: #d95926; --fat: #199e70; --steps: #9085e9; --on-steps: #10151a;
   --good: #0ca30c; --good-ink: #4cc84c; --warn: #fab219; --warn-ink: #f6c453; --bad: #e66767; --bad-ink: #f39a9a;
   --scrim: rgba(0, 0, 0, 0.62); --shadow: 0 1px 2px rgba(0, 0, 0, 0.45); --shadow-lift: 0 8px 24px rgba(0, 0, 0, 0.5);
   color-scheme: dark;
@@ -384,6 +384,28 @@ fieldset.field { border: 0; margin: 0; padding: 0; min-width: 0; }
 .dl-row { display: grid; grid-template-columns: 12px 1fr auto; gap: 2px 8px; align-items: center; }
 .dl-row i { width: 12px; height: 12px; border-radius: 3px; }
 .dl-row .dl-sub { grid-column: 2 / -1; font-size: var(--fs-xs); }
+/* Maintenance calories */
+.en-big { font-family: var(--f-display); font-weight: 600; font-size: 44px; line-height: 1.1; }
+.en-big .muted { font-family: var(--f-body); font-weight: 400; font-size: var(--fs-m); }
+.en-fig { display: block; width: 100%; height: auto; overflow: visible; direction: ltr; }
+.en-fig text { fill: var(--ink-2); font-family: var(--f-body); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.en-track { stroke: var(--grid); stroke-width: 1; }
+.en-band { fill: var(--accent); opacity: 0.18; }
+.en-formula { stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; }
+.en-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.en-key-dot, .en-key-band, .en-key-tick { display: inline-block; vertical-align: -1px; margin-inline-end: 6px; }
+.legend .en-key-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.legend .en-key-band { width: 18px; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+.legend .en-key-tick { width: 2px; height: 12px; border-radius: 1px; background: var(--ink-2); }
+.en-split { display: flex; gap: 2px; height: 28px; }
+.en-split > span { display: flex; align-items: center; padding-inline: 8px; border-radius: 4px; font-size: var(--fs-s); font-weight: 600; min-width: 0; overflow: visible; white-space: nowrap; }
+.en-nat { background: var(--fat); color: #0d1714; }
+.en-act { background: var(--steps); color: var(--on-steps); }
+.en-rows .src-row { grid-template-columns: minmax(8em, 36%) minmax(0, 1fr) 3.6em; }
+.en-rows .src-row > .num { text-align: end; }
+.en-need { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; }
+.en-how > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.chart .wfit { stroke: var(--ink-2); stroke-width: 2; stroke-dasharray: 6 5; stroke-linecap: round; }
 .prot-src { border-top: 1px solid var(--line); padding-top: 16px; }
 .prot-src h3 { font-size: var(--fs-l); }
 .src-list { display: grid; gap: 10px; }
@@ -629,6 +651,7 @@ const ICONS = {
   copy: 'M9 9h10v11H9zM5 15V4h10',
   cloud: 'M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.6A3.8 3.8 0 0 1 17.5 18z',
   chart: 'M4 4v16h16M8 15l3.5-4 3 2.5L20 7',
+  flame: 'M12 3c.6 3 4.5 5 4.5 9.5a4.5 4.5 0 0 1-9 0c0-2.3 1.2-3.8 2.3-5 .2 1.5.9 2.4 1.8 2.9.4-2.5 0-4.9.4-7.4z',
   users: 'M5.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6'
 };
 function icon(name, cls) {
@@ -1164,7 +1187,7 @@ function stepsBurn(steps, p) {
 /* ---------- routing ---------- */
 function route() {
   const v = (location.hash || '').slice(1);
-  const next = ['home', 'today', 'cardio', 'overview', 'week', 'month', 'weight', 'profile'].includes(v) ? v : 'home';
+  const next = ['home', 'today', 'cardio', 'overview', 'energy', 'week', 'month', 'weight', 'profile'].includes(v) ? v : 'home';
   const changed = next !== state.view;
   state.view = next;
   render();
@@ -1196,7 +1219,7 @@ function render() {
   const me = displayName({ id: state.pid, name: state.profile.name });
   $('#user-name').textContent = me; $('#user-initial').textContent = me.charAt(0); $('#user-initial').className = 'avatar sm ' + avClass(state.pid);
   ub.setAttribute('aria-label', 'יציאה מהמשתמש ' + me);
-  const tabView = state.view === 'cardio' || state.view === 'overview' ? 'home' : state.view;   // sub-screens of the entry screen
+  const tabView = state.view === 'cardio' || state.view === 'overview' || state.view === 'energy' ? 'home' : state.view;   // sub-screens of the entry screen
   for (const a of tabs.querySelectorAll('a')) {
     if (a.dataset.view === tabView) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
@@ -1210,6 +1233,7 @@ function render() {
   if (state.view === 'home') { const ic = installCard(); if (ic) kids.push(ic); kids.push(...renderHome()); }
   else if (state.view === 'cardio') kids.push(...renderCardio());
   else if (state.view === 'overview') kids.push(...renderOverview(), reportCard());
+  else if (state.view === 'energy') kids.push(...renderEnergy());
   else if (state.view === 'today') kids.push(...renderToday());
   else if (state.view === 'week') kids.push(...renderPeriod('week'));
   else if (state.view === 'month') kids.push(...renderPeriod('month'));
@@ -1457,7 +1481,8 @@ function renderHome() {
       tile({ href: '#cardio', icon: 'run', title: 'אירובי', color: 'var(--steps)', big: steps ? `${f0(steps)} צעדים` : 'לא נרשמו צעדים',
         sub: cmin ? `${f0(cmin)} דק׳ אירובי היום` : 'צעדים, ריצה, אופניים ועוד', bar: steps ? steps / (p.stepGoal || 8000) * 100 : null, barColor: 'var(--steps)',
         label: `אירובי: ${f0(steps)} צעדים ו-${f0(cmin)} דקות היום` }),
-      tile({ href: '#overview', icon: 'grid', title: 'תמונה כללית', color: 'var(--fat)', big: 'היום והשבוע', sub: 'אוכל, פעילות, אימונים ומשקל ביחד', label: 'תמונה כללית: היום והשבוע במבט אחד' }))
+      tile({ href: '#overview', icon: 'grid', title: 'תמונה כללית', color: 'var(--fat)', big: 'היום והשבוע', sub: 'אוכל, פעילות, אימונים ומשקל ביחד', label: 'תמונה כללית: היום והשבוע במבט אחד' })),
+    energyLink()
   ];
 }
 /* Active workout bar: the gym log keeps its open workout (and rest timer) in gym-current, so every screen can show it
@@ -1630,6 +1655,7 @@ function renderOverview() {
         h('span', { class: 'muted small num' }, ref !== last ? `${diff > 0 ? '+' : diff < 0 ? '−' : ''}${f1(Math.abs(diff))} ק"ג מאז ${dfShort.format(parseYmd(ref.date))}` : 'שקילה אחת עד עכשיו')),
       icon('next')));
   }
+  out.push(energyLink());
   /* gym */
   if (ws) {
     const wk = ws.filter(w => w.start >= Date.now() - 7 * 864e5);
@@ -1640,6 +1666,200 @@ function renderOverview() {
       icon('next')));
   }
   return out;
+}
+/* ---------- MAINTENANCE CALORIES: energy balance from what was eaten and how the weight moved ---------- */
+// Maintenance = average intake − weight trend (kg/day) × 7,700. The 95% range combines the noise of the weight trend,
+// the sampling of logged days and the doubt about the 7,700 figure. Activity formulas then split the total into parts.
+const RHO = 7700, RHO_REL_SD = 0.10, LOG_ERR = 0.10, ACT_REL_SD = 0.3;
+const T95 = [12.71, 4.30, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23, 2.20, 2.18, 2.16, 2.14, 2.13, 2.12, 2.11, 2.10, 2.09, 2.09, 2.08, 2.07, 2.07, 2.06, 2.06, 2.06, 2.05, 2.05, 2.05, 2.04];
+const t95 = df => (df >= 1 && df <= 30 ? T95[Math.floor(df) - 1] : 1.96);
+const enMean = a => a.reduce((s, x) => s + x, 0) / a.length;
+const enSd = a => { const m = enMean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
+const dayDiff = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
+const r10 = v => Math.round(v / 10) * 10;
+const pm = s => '\u2066±' + s + '\u2069';   // keeps ± next to its number inside Hebrew text
+const EN_WINDOWS = [[4, '4 שבועות'], [8, '8 שבועות'], [12, '12 שבועות']];
+let energyWeeks = 8;
+function energyEstimate(weeks) {
+  const p = state.profile, today = todayStr(), end = addDays(today, -1);   // whole days only
+  const wl = (state.weights || []).filter(w => w.date <= today).slice().sort((a, b) => (a.date < b.date ? -1 : 1));
+  const loggedAll = Object.keys(state.days).filter(d => d <= end && (state.days[d].entries || []).length).sort();
+  const first = [loggedAll[0], wl[0] && wl[0].date].filter(Boolean).sort()[0];
+  let start = addDays(end, -(weeks * 7 - 1));
+  const more = !!first && first < start;   // older data exists beyond this window
+  if (first && first > start) start = first;
+  const dates = start <= end ? rangeDates(start, end) : [], N = dates.length;
+
+  // Food: logged days in the window. A day with under half the usual amount was probably not logged in full.
+  const kc = dates.filter(d => state.days[d] && (state.days[d].entries || []).length).map(d => totals(state.days[d].entries).k);
+  const med = kc.length ? kc.slice().sort((a, b) => a - b)[Math.floor(kc.length / 2)] : 0;
+  const fullK = kc.filter(k => k >= med * 0.5), n = fullK.length;
+  const mI = n ? enMean(fullK) : 0, sdI = n > 1 ? enSd(fullK) : 0;
+
+  // Weight: a least-squares line through the weigh-ins of the window.
+  const pts = wl.filter(w => w.date >= start);
+  const span = pts.length ? dayDiff(pts[0].date, pts[pts.length - 1].date) : 0;
+  let fit = null;
+  if (pts.length >= 3 && span >= 10) {
+    const xs = pts.map(w => dayDiff(start, w.date)), ys = pts.map(w => w.kg), mx = enMean(xs), my = enMean(ys);
+    const sxx = xs.reduce((s, x) => s + (x - mx) ** 2, 0);
+    const b = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / sxx, a = my - b * mx;
+    const res = xs.map((x, i) => ys[i] - a - b * x), ssr = res.reduce((s, r) => s + r * r, 0);
+    const resSd = Math.max(0.3, Math.sqrt(ssr / Math.max(1, pts.length - 2)));   // daily weight swings are rarely under 0.3 kg
+    // Water swings last a few days, so neighbouring weigh-ins are not independent: shrink n by their lag-1 correlation.
+    let lag = 0; for (let i = 1; i < res.length; i++) lag += res[i] * res[i - 1];
+    const r1 = clamp(ssr ? lag / ssr : 0, 0, 0.9);
+    const nEff = Math.max(3, Math.min(pts.length * (1 - r1) / (1 + r1), 1 + span / 2));
+    fit = { a, b, se: resSd / Math.sqrt(sxx) * Math.sqrt(pts.length / nEff), n: pts.length, nEff, span, from: pts[0].date, to: pts[pts.length - 1].date };
+  }
+
+  // Activity, per day of the window
+  const stepDays = dates.filter(d => state.days[d] && state.days[d].steps > 0);
+  const walk = stepDays.length ? enMean(stepDays.map(d => stepsBurn(state.days[d].steps, p).kcal)) : 0;
+  const stepsAvg = stepDays.length ? enMean(stepDays.map(d => state.days[d].steps)) : 0;
+  const cardioBy = {}, cardioMin = {};
+  for (const d of dates) {
+    const day = state.days[d]; if (!day || !day.cardio) continue;
+    for (const c of day.cardio) {
+      if ((c.type === 'walk' || c.type === 'hike') && day.steps > 0) continue;   // already counted in that day's steps
+      cardioBy[c.type] = (cardioBy[c.type] || 0) + cardioKcal(c, p.weight);
+      cardioMin[c.type] = (cardioMin[c.type] || 0) + (c.min || 0);
+    }
+  }
+  const ws = gymWorkouts();
+  const gymIn = ws ? ws.filter(w => { const d = dkeyOf(w.start); return d >= start && d <= end; }) : [];
+  const per = v => v / Math.max(1, N);
+  const act = { walk, stepsAvg, stepDays: stepDays.length, gym: per(gymIn.reduce((s, w) => s + gymKcal(w, p.weight), 0)), gymN: gymIn.length, gymKnown: !!ws,
+    cardio: Object.keys(cardioBy).map(type => ({ type, k: per(cardioBy[type]), min: cardioMin[type] })).sort((x, y) => y.k - x.k) };
+  act.total = act.walk + act.gym + act.cardio.reduce((s, c) => s + c.k, 0);
+
+  const need = [];
+  if (N < 14) need.push(`עוד ${14 - N} ימים של נתונים (יש ${N} מתוך 14 לפחות)`);
+  if (n < 7) need.push(`עוד ${7 - n} ${7 - n === 1 ? 'יום' : 'ימים'} עם רישום אוכל מלא (יש ${n} מתוך 7 לפחות)`);
+  if (!fit) need.push(pts.length < 3 ? `עוד ${3 - pts.length} ${3 - pts.length === 1 ? 'שקילה' : 'שקילות'} (צריך 3 לפחות)` : 'שקילות שמתפרסות על 10 ימים לפחות (בינתיים ' + span + ')');
+  const res = { start, end, more, N, n, partial: kc.length - n, mI, sdI, pts, fit, act, formula: calc(p), need };
+  if (need.length) return res;
+  const tdee = mI - RHO * fit.b;
+  const vIntake = (sdI ** 2 / n) * Math.max(0, 1 - n / N) + (LOG_ERR * mI) ** 2 / n;
+  const vSlope = (RHO * fit.se) ** 2, vRho = (RHO_REL_SD * RHO * fit.b) ** 2;
+  const sd = Math.sqrt(vIntake + vSlope + vRho), hw = t95(fit.nEff - 2) * sd;
+  return Object.assign(res, { tdee, sd, hw, lo: tdee - hw, hi: tdee + hw, vIntake, vSlope, vRho,
+    level: hw <= 120 ? ['good', 'ודאות גבוהה'] : hw <= 250 ? ['warn', 'ודאות בינונית'] : ['bad', 'ודאות נמוכה'] });
+}
+// The range as a figure: the band is the 95% range, the dot the estimate, the tick the formula.
+function energyRangeFig(e) {
+  const W = chartW(), H = 66, pad = 16;
+  let a = Math.min(e.lo, e.formula.tdee), b = Math.max(e.hi, e.formula.tdee);
+  const m = Math.max(80, (b - a) * 0.12); a -= m; b += m;
+  const x = v => pad + (W - 2 * pad) * (v - a) / (b - a), yb = 30;
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'en-fig', role: 'img',
+    'aria-label': `ההערכה ${f0(r10(e.tdee))} קלוריות ביום, טווח סביר ${f0(r10(e.lo))} עד ${f0(r10(e.hi))}. לפי הנוסחה ${f0(r10(e.formula.tdee))}.` },
+    s('line', { class: 'en-track', x1: pad, x2: W - pad, y1: yb, y2: yb }),
+    s('rect', { class: 'en-band', x: x(e.lo), y: yb - 7, width: Math.max(4, x(e.hi) - x(e.lo)), height: 14, rx: 7 }),
+    s('line', { class: 'en-formula', x1: x(e.formula.tdee), x2: x(e.formula.tdee), y1: yb - 13, y2: yb + 13 }),
+    s('circle', { class: 'en-dot', cx: x(e.tdee), cy: yb, r: 7 }));
+  const narrow = x(e.hi) - x(e.lo) < 96;
+  if (narrow) svg.append(s('text', { x: x(e.tdee), y: yb + 30, 'text-anchor': 'middle' }, `${f0(r10(e.lo))}–${f0(r10(e.hi))}`));
+  else svg.append(s('text', { x: x(e.lo), y: yb + 30, 'text-anchor': 'middle' }, f0(r10(e.lo))), s('text', { x: x(e.hi), y: yb + 30, 'text-anchor': 'middle' }, f0(r10(e.hi))));
+  return h('div', { class: 'stack', style: 'gap:6px' }, svg,
+    h('div', { class: 'legend' }, h('span', null, h('i', { class: 'en-key-dot' }), 'ההערכה שלך'), h('span', null, h('i', { class: 'en-key-band' }), 'טווח סביר (95%)'),
+      h('span', null, h('i', { class: 'en-key-tick' }), `לפי נוסחה: ${f0(r10(e.formula.tdee))}`)));
+}
+function renderEnergy() {
+  const p = state.profile, e = energyEstimate(energyWeeks), out = [];
+  out.push(screenHead('קלוריות תחזוקה', 'כמה הגוף שלך שורף ביום, לפי מה שאכלת ואיך המשקל השתנה.'));
+  out.push(h('div', { class: 'seg', role: 'group', 'aria-label': 'תקופת החישוב' }, EN_WINDOWS.map(([w, l]) =>
+    h('button', { type: 'button', 'aria-pressed': String(energyWeeks === w), 'data-k': 'enw-' + w, onclick: () => { energyWeeks = w; render(); const b = $('[data-k="enw-' + w + '"]'); if (b) b.focus(); } }, l))));
+  const formulaTxt = `לפי נוסחה (גיל, גובה, משקל ורמת הפעילות בפרופיל): כ-${f0(r10(e.formula.tdee))} ${KC} ביום.`;
+  if (e.need.length) {
+    out.push(h('section', { class: 'card stack', 'aria-labelledby': 'en-h' },
+      h('h2', { id: 'en-h' }, 'עוד אוספים נתונים'),
+      h('p', { style: 'margin:0' }, 'החישוב משווה בין מה שאכלת לבין השינוי במשקל, ולכן צריך כמה שבועות של רישום ושקילות. חסר:'),
+      h('ul', { class: 'en-need' }, e.need.map(x => h('li', null, x))),
+      h('p', { class: 'muted small', style: 'margin:0' }, formulaTxt + ' ההערכה מהנתונים תחליף אותה כשיהיה מספיק.'),
+      h('p', { class: 'muted small', style: 'margin:0' }, 'הכי עוזר: שקילה כל בוקר (אחרי שירותים, לפני אוכל) ורישום של כל מה שאוכלים, גם בימים "לא טובים".')));
+    return out;
+  }
+  const t = r10(e.tdee), hw = Math.max(10, r10(e.hw));
+  const vs = e.formula.tdee - e.tdee;
+  const cmp = Math.abs(vs) <= e.hw ? 'הנוסחה נמצאת בתוך הטווח, כלומר הגוף שלך מתנהג בערך כמו הממוצע.'
+    : vs > 0 ? `ההוצאה שלך נמוכה מהנוסחה בכ-${f0(r10(vs))} ${KC}. ייתכן שחלק מהאוכל לא נרשם, או שאתה פחות פעיל ממה שנבחר בפרופיל.`
+    : `ההוצאה שלך גבוהה מהנוסחה בכ-${f0(r10(-vs))} ${KC}. אתה כנראה פעיל יותר ממה שנבחר בפרופיל.`;
+  const rate = (p.kcalTarget - e.tdee) * 7 / RHO, rateHw = e.hw * 7 / RHO;
+  const atTarget = Math.abs(rate) < 0.05 ? `ביעד הנוכחי שלך (${f0(p.kcalTarget)} ${KC}) המשקל צפוי להישאר בערך יציב (${pm(f1(rateHw))} ק"ג בשבוע).`
+    : `ביעד הנוכחי שלך (${f0(p.kcalTarget)} ${KC}) הצפי הוא ${rate < 0 ? 'ירידה' : 'עלייה'} של כ-${f1(Math.abs(rate))} ק"ג בשבוע (${pm(f1(rateHw))}).`;
+  out.push(h('section', { class: 'card stack', 'aria-labelledby': 'en-h' },
+    h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start' },
+      h('div', null, h('h2', { id: 'en-h', class: 'muted small', style: 'font-family:var(--f-body);font-weight:500' }, 'קלוריות התחזוקה שלך'),
+        h('div', { class: 'en-big' }, f0(t), ' ', h('span', { class: 'muted' }, KC + ' ביום')),
+        h('div', { class: 'num' }, `${pm(f0(hw))} · טווח סביר ${f0(r10(e.lo))}–${f0(r10(e.hi))}`)),
+      h('span', { class: 'chip ' + e.level[0] }, e.level[1])),
+    energyRangeFig(e),
+    h('p', { style: 'margin:0' }, cmp),
+    h('p', { style: 'margin:0' }, atTarget)));
+
+  // Split: natural burn and activity
+  const nat = e.tdee - e.act.total, natHw = t95(e.fit.nEff - 2) * Math.sqrt(e.sd ** 2 + (ACT_REL_SD * e.act.total) ** 2);
+  const tef = 0.1 * e.mI, bmr = e.formula.bmr, daily = nat - bmr - tef;
+  const actPct = clamp(Math.round(e.act.total / e.tdee * 100), 0, 100), natPct = 100 - actPct;
+  const row = (label, v, color, sub) => h('div', { class: 'src-row' },
+    h('span', null, label, sub ? h('small', { class: 'muted', style: 'display:block' }, sub) : null),
+    h('div', { class: 'bar thin', 'aria-hidden': 'true' }, h('span', { style: `width:${clamp(v / e.tdee * 100, 0, 100)}%;background:${color}` })),
+    h('span', { class: 'num' }, f0(r10(Math.max(0, v)))));
+  const actRows = [];
+  if (e.act.walk > 0) actRows.push(row('הליכה (צעדים)', e.act.walk, 'var(--steps)', `ממוצע ${f0(r10(e.act.stepsAvg))} צעדים, ${e.act.stepDays} ימים עם צעדים`));
+  e.act.cardio.forEach(c => actRows.push(row((CARDIO_BY[c.type] || CARDIO_BY.other)[1], c.k, 'var(--steps)', `${f0(c.min)} דק׳ בתקופה`)));
+  if (e.act.gym > 0) actRows.push(row('אימוני כוח', e.act.gym, 'var(--steps)', `${e.act.gymN} אימונים בתקופה`));
+  out.push(h('section', { class: 'card stack', 'aria-labelledby': 'en-split' },
+    h('h2', { id: 'en-split' }, 'לאן הולכות הקלוריות'),
+    h('div', { class: 'en-split', role: 'img', 'aria-label': `שריפה טבעית ${natPct}%, פעילות גופנית ${actPct}%` },
+      h('span', { class: 'en-nat', style: `flex:${Math.max(natPct, 0.01)}` }, natPct >= 14 ? natPct + '%' : ''),
+      actPct > 0 ? h('span', { class: 'en-act', style: `flex:${actPct}` }, actPct >= 14 ? actPct + '%' : '') : null),
+    h('div', { class: 'legend' },
+      h('span', null, h('i', { style: 'background:var(--fat)' }), `שריפה טבעית: ${f0(r10(nat))} ${pm(f0(Math.max(10, r10(natHw))))}`),
+      h('span', null, h('i', { style: 'background:var(--steps)' }), `פעילות גופנית: ${f0(r10(e.act.total))}`)),
+    h('h3', null, 'שריפה טבעית'),
+    h('div', { class: 'src-list en-rows' },
+      row('חילוף חומרים במנוחה', bmr, 'var(--fat)', 'לפי נוסחת Mifflin-St Jeor'),
+      row('עיכול המזון', tef, 'var(--fat)', 'כ-10% ממה שאוכלים'),
+      row('תנועה יומיומית ושאר הגוף', daily, 'var(--fat)', daily + natHw < 0 ? 'יצא נמוך מאפס גם עם הטווח: ייתכן שחלק מהאוכל לא נרשם' : daily < 0 ? 'קרוב לאפס, בתוך טווח הטעות' : 'עמידה, סידורים, תנועה בלי אימון')),
+    h('h3', null, 'פעילות גופנית (ממוצע ליום)'),
+    actRows.length ? h('div', { class: 'src-list en-rows' }, actRows) : h('p', { class: 'muted', style: 'margin:0' }, 'לא נרשמו צעדים, אירובי או אימונים בתקופה הזו.'),
+    !e.act.gymKnown ? h('p', { class: 'muted small', style: 'margin:0' }, state.mode === 'db' ? 'אימוני חדר הכושר לא נכנסים לחישוב בגרסה הזו, כי יומן הכושר שמור בנפרד.' : 'אימוני חדר הכושר נספרים רק אצל המשתמש הראשון בחשבון.') : null,
+    h('p', { class: 'muted small', style: 'margin:0' }, 'הפעילות מחושבת בנוסחאות ממוצעות (MET), והשריפה הטבעית היא מה שנשאר מתוך ההערכה הכוללת. הליכה או טיול שנרשמו ביום שיש בו צעדים לא נספרים פעמיים.')));
+
+  // The data behind it
+  const coverage = Math.round(e.n / e.N * 100), perWeek = e.fit.n / Math.max(1, e.N / 7);
+  const tips = [];
+  if (e.vSlope >= e.vIntake && perWeek < 4) tips.push(`לשקול יותר פעמים (עכשיו כ-${f1(perWeek)} בשבוע). שקילה כל בוקר מצמצמת את הטווח הכי מהר.`);
+  if (coverage < 80) tips.push(`לרשום אוכל בכל יום (נרשמו ${coverage}% מהימים).`);
+  if (e.hw > 120 && e.vRho < e.vSlope + e.vIntake) tips.push(e.more && energyWeeks < 12 ? 'לבחור תקופה ארוכה יותר למעלה: יש לך נתונים מלפני התקופה הזו.' : 'פשוט להמשיך לרשום ולהישקל: כל שבוע נוסף מחדד את ההערכה.');
+  if (e.vRho >= e.vSlope + e.vIntake) tips.push('רוב אי-הוודאות כאן נובע מקצב השינוי במשקל: כשהמשקל משתנה מהר, קשה לדעת כמה מזה שומן וכמה מים. בתקופה של משקל יציב ההערכה מדויקת יותר.');
+  out.push(h('section', { class: 'card stack', 'aria-labelledby': 'en-data' },
+    h('h2', { id: 'en-data' }, 'על מה החישוב מבוסס'),
+    h('div', { class: 'ov-grid' },
+      h('div', { class: 'ov-box' }, h('span', { class: 'ov-l' }, 'תקופה'), h('b', { class: 'num' }, `${e.N} ימים`), h('span', { class: 'muted small num' }, `${dfShort.format(parseYmd(e.start))}–${dfShort.format(parseYmd(e.end))}`)),
+      h('div', { class: 'ov-box' }, h('span', { class: 'ov-l' }, 'אכלת בממוצע'), h('b', { class: 'num' }, f0(r10(e.mI))), h('span', { class: 'muted small num' }, `${KC} ביום, ${e.n} ימים מלאים` + (e.partial ? ` (${e.partial} חלקיים לא נספרו)` : ''))),
+      h('div', { class: 'ov-box' }, h('span', { class: 'ov-l' }, 'מגמת המשקל'), h('b', { class: 'num' }, `${e.fit.b > 0 ? '+' : e.fit.b < 0 ? '−' : ''}${f1(Math.abs(e.fit.b * 7))} ק"ג`), h('span', { class: 'muted small num' }, `בשבוע (${pm(f1(t95(e.fit.nEff - 2) * e.fit.se * 7))}), ${e.fit.n} שקילות`)),
+      h('div', { class: 'ov-box' }, h('span', { class: 'ov-l' }, 'פעילות'), h('b', { class: 'num' }, f0(r10(e.act.total))), h('span', { class: 'muted small num' }, `${KC} ביום בממוצע`))),
+    e.pts.length >= 2 ? weightChart(e.pts, { a: e.fit.a, b: e.fit.b, start: e.start }) : null,
+    h('p', { class: 'muted small', style: 'margin:0' }, 'הקו המקווקו הוא מגמת המשקל. ממנה מחושב קצב השינוי, ולא מהשקילה האחרונה.'),
+    tips.length ? h('div', null, h('h3', { style: 'margin-bottom:6px' }, 'מה יחדד את ההערכה'), h('ul', { class: 'en-need' }, tips.map(x => h('li', null, x)))) : null,
+    h('details', { class: 'en-how' }, h('summary', null, 'איך זה מחושב'),
+      h('div', { class: 'stack', style: 'gap:8px;padding-top:8px' },
+        h('p', { style: 'margin:0' }, 'מאזן אנרגיה: קילוגרם של שינוי במשקל שווה בערך ל-7,700 קלוריות. אם אכלת בממוצע X ביום והמשקל ירד בקצב של Y ק"ג ביום, הגוף שרף בערך X + Y × 7,700.'),
+        h('p', { style: 'margin:0' }, 'הטווח הוא רווח סמך של 95%. הוא כולל את הרעש בשקילות (מים, מלח, תוכן מעיים), את הימים שלא נרשמו, טעות של כ-10% בהערכת מנות, ואת אי-הוודאות במספר 7,700. ככל שיש יותר ימים ושקילות, הוא מצטמצם.'),
+        h('p', { style: 'margin:0' }, 'ההערכה היא בקלוריות כפי שאתה רושם אותן. אם בדרך כלל חסר משהו ברישום, היא תהיה נמוכה בהתאם, אבל היא עדיין נכונה לתכנון כל עוד הרישום עקבי.'),
+        h('p', { style: 'margin:0' }, 'בשבועיים הראשונים של דיאטה או אחרי שינוי גדול המשקל יורד גם ממים, ולכן ההערכה יכולה לצאת גבוהה מדי בתקופה הזו.')))));
+  return out;
+}
+function energyLink() {
+  const e = energyEstimate(energyWeeks);
+  return h('a', { class: 'card act-link', href: '#energy' },
+    h('span', { class: 'meal-ic', style: 'background:color-mix(in srgb, var(--fat) 14%, var(--surface));color:color-mix(in srgb, var(--fat) 70%, var(--ink))' }, icon('flame')),
+    h('span', { class: 'ttl' }, h('b', null, 'קלוריות תחזוקה'),
+      h('span', { class: 'muted small num' }, e.need.length ? 'עוד אוספים נתונים · ' + e.need[0] : `כ-${f0(r10(e.tdee))} ${KC} ביום (${pm(f0(Math.max(10, r10(e.hw))))}) · ${e.level[1]}`)),
+    icon('next'));
 }
 /* ---------- full report to download (a standalone HTML file that can also be printed to PDF) ---------- */
 const RRANGES = [['7', 'שבוע', 7], ['30', 'חודש', 30], ['90', '3 חודשים', 90], ['all', 'הכול', 0]];
@@ -2461,7 +2681,7 @@ function renderWeight() {
   return out;
 }
 /* Line chart of weight over time; the earliest weigh-in on the right (RTL). */
-function weightChart(list) {
+function weightChart(list, fit) {
   const W = lastChartW = chartW(), H = W < 480 ? 210 : 230, padT = 18, padB = 28, padL = 14, padR = 50;
   const pts = list.map(w => ({ t: parseYmd(w.date).getTime(), kg: w.kg, date: w.date }));
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t, span = t1 - t0;
@@ -2484,6 +2704,10 @@ function weightChart(list) {
   const line = pts.map((q, i) => (i ? 'L' : 'M') + x(q.t).toFixed(1) + ',' + y(q.kg).toFixed(1)).join(' ');
   svg.append(s('path', { class: 'warea', d: line + ` L${x(t1).toFixed(1)},${y(lo).toFixed(1)} L${x(t0).toFixed(1)},${y(lo).toFixed(1)} Z` }));
   svg.append(s('path', { class: 'wline', d: line }));
+  if (fit) {   // trend line (least squares) over the same days
+    const yAt = q => fit.a + fit.b * dayDiff(fit.start, q.date);
+    svg.append(s('line', { class: 'wfit', x1: x(t0), y1: y(yAt(pts[0])), x2: x(t1), y2: y(yAt(pts[pts.length - 1])) }));
+  }
   const marks = pts.map((q, i) => (pts.length <= 60 || i === pts.length - 1 ? s('circle', { class: 'wpt', cx: x(q.t), cy: y(q.kg), r: 4 }) : null));
   marks.forEach(m => { if (m) svg.append(m); });
   // Label the latest weigh-in on the side away from the incoming line.
