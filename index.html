@@ -3038,7 +3038,8 @@ async function shrinkPhoto(file) {
 function aiError(status, d) {
   if (status === 401) return 'צריך להתחבר מחדש לחשבון כדי להשתמש בצילום.';
   if (status === 429) return d.which === 'user' ? `הגעת למגבלה של ${d.limit} צילומים ביום. אפשר להמשיך מחר, או להוסיף ידנית.` : 'השירות הגיע למגבלה היומית הכוללת. אפשר להמשיך מחר.';
-  if (status === 503) return 'שירות הצילום עוד לא הוגדר: חסר מפתח OpenAI בשרת.';
+  if (status === 503 && d.error === 'no-key') return 'שירות הצילום עוד לא הוגדר: חסר מפתח OpenAI בשרת.';
+  if (!d.error && status >= 500) return 'השרת עמוס כרגע. נסו שוב בעוד רגע.';   // a Cloudflare error page (e.g. a resource limit), not our JSON
   if (status === 422) return 'ChatGPT לא הסכים לנתח את התמונה הזו.';
   if (status === 400) return 'התמונה לא נשלחה כמו שצריך. נסו לצלם שוב.';
   if (d.error === 'openai' && d.status === 401) return 'מפתח ה-OpenAI בשרת לא תקין.';
