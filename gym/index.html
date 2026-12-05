@@ -171,6 +171,9 @@ body.nav-on #timerbar { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); p
 body #timerbar .in { gap: 4px; }
 .nt-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
 .nt-row span { flex: 1 1 180px; }
+.nt-logbox { flex: 1 1 100%; }
+.nt-logbox > summary { cursor: pointer; font-weight: 600; min-height: 40px; display: flex; align-items: center; }
+.nt-log { margin: 4px 0 0; padding-inline-start: 20px; font-size: .85rem; display: grid; gap: 2px; }
 #timerbar .tb-why { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 640px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); font-size: .9rem; }
 #timerbar .tb-why span { flex: 1 1 200px; }
 #timerbar.done .tb-why .btn { background: #fff; color: #9f1d16; border-color: #fff; font-weight: 700; }
@@ -865,22 +868,47 @@ async function notifyRestDone(label, title = 'זמן המנוחה נגמר') {
   try {
     if (!('Notification' in window)) return 'no-support';
     if (Notification.permission !== 'granted') return Notification.permission;   // 'default' (never asked) or 'denied'
-    const opts = { body: label ? 'אפשר להתחיל את הסט הבא: ' + label : 'אפשר להתחיל את הסט הבא', tag: 'rest-timer', renotify: true,
+    // A new notification each time (its own tag), with the previous one closed first: Android alerts reliably for a new one.
+    await clearRestNotes();
+    const opts = { body: label ? 'אפשר להתחיל את הסט הבא: ' + label : 'אפשר להתחיל את הסט הבא', tag: REST_TAG + '-' + Date.now(),
       vibrate: vibPattern(), icon: 'icon-192.png', badge: 'icon-192.png', lang: 'he', dir: 'rtl', requireInteraction: false };
     // Android only shows notifications through the service worker; desktop can also use the page's own constructor.
     opts.data = { at: Date.now() };
     const reg = navigator.serviceWorker ? (await navigator.serviceWorker.getRegistration()) : null;
     if (reg) {
-      // The push service may have shown this rest's notification already (the page woke up late): don't buzz twice.
-      if (title === 'זמן המנוחה נגמר') {
-        const open = await reg.getNotifications({ tag: 'rest-timer' }).catch(() => []);
-        if (open.some(n => n.data && n.data.push && n.data.at > Date.now() - 120000)) return 'ok';
-      }
       await reg.showNotification(title, opts); return 'ok';
     }
     new Notification(title, opts); return 'ok';
   } catch (e) { return 'error: ' + (e && e.message || e); }
 }
+
+/* One alert per rest, by one path:
+   - the app is on screen: it vibrates by itself, no notification (the push service skips it too);
+   - the app is in the background: the push service's notification (the page only steps in when the push is off);
+   - the page woke up late (the rest ended while it slept): nothing more, the push already alerted.
+   Opening the app (here or in צלחת) closes the rest notification. */
+const REST_TAG = 'rest-timer';
+async function restNotes() {
+  const out = [];
+  try { for (const r of (navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : [])) for (const n of await r.getNotifications()) if ((n.tag || '').startsWith(REST_TAG)) out.push(n); } catch (e) { /* none */ }
+  return out;
+}
+async function clearRestNotes() { (await restNotes()).forEach(n => { try { n.close(); } catch (e) { /* gone */ } }); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') clearRestNotes(); });
+async function restEnded(label, lateMs) {
+  const perm = 'Notification' in window ? Notification.permission : 'no-support', why = perm === 'granted' ? 'ok' : perm;
+  if (lateMs > 5000) { restLog('המנוחה נגמרה כשהאפליקציה ישנה: בלי התראה נוספת'); return why; }
+  if (document.visibilityState === 'visible') { beep(); restLog('רטט מהאפליקציה (היא הייתה על המסך)'); return why; }
+  if (pushOkFor && Math.abs(pushOkFor - (Date.now() - lateMs)) < 5000) { restLog('האפליקציה ברקע: ההתראה נשלחת מהשרת'); return 'ok'; }
+  const r = await notifyRestDone(label);
+  restLog(r === 'ok' ? 'התראה מהאפליקציה עצמה (השרת לא היה זמין)' : 'לא נשלחה התראה: ' + r); return r;
+}
+// A short log of recent alerts, shared with the service worker (cache "restinfo", key "log").
+async function restLog(ev) {
+  try { const c = await caches.open('restinfo'), r = await c.match('log'), list = r ? await r.json() : [];
+    list.push({ t: Date.now(), ev }); await c.put('log', new Response(JSON.stringify(list.slice(-20)))); } catch (e) { /* no cache */ }
+}
+async function readRestLog() { try { const r = await (await caches.open('restinfo')).match('log'); return r ? await r.json() : []; } catch (e) { return []; } }
 
 /* Alerts with the app closed. Android stops a closed web app's timers, so a small push service
    (data-tools/push-worker, on Cloudflare) wakes the phone at the rest's end. The page tells it when the
@@ -909,7 +937,7 @@ async function renewPush() {
   } catch (e) { /* make a new one anyway */ }
   return pushEndpoint();
 }
-let pushSig = '', pushQ = Promise.resolve(), pushChecked = false;
+let pushSig = '', pushQ = Promise.resolve(), pushChecked = false, pushOkFor = 0;   // pushOkFor: the rest end the push service accepted
 function pushSend(end, label) {   // end = 0 cancels
   pushQ = pushQ.then(async () => {
     let ep = await pushEndpoint(); if (!ep) return 'off';
@@ -924,6 +952,7 @@ function pushSend(end, label) {   // end = 0 cancels
     try { const c = await caches.open('restinfo'); await c.put('rest', new Response(JSON.stringify({ label, end, vib: vibPattern() }))); } catch (e) { /* no cache */ }
     const r = await fetch(PUSH_URL + (end ? '/schedule' : '/cancel'), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, keepalive: true,
       body: JSON.stringify(end ? { endpoint: ep, at: end } : { endpoint: ep }) });
+    if (end) pushOkFor = r.ok ? end : 0;
     return r.ok ? 'ok' : 'error ' + r.status;
   }).catch(e => 'error: ' + (e && e.message || e));
   return pushQ;
@@ -970,6 +999,7 @@ function notifyPanel() {
     if (!ep) { out.textContent = 'שלב 1 נכשל: הטלפון לא נרשם לקבלת התראות. ' + (pushErr || ('PushManager' in window ? 'אין service worker פעיל – סגרו ופתחו את האפליקציה.' : 'הדפדפן לא תומך בזה.')); return; }
     const pushNow = e => fetch(PUSH_URL + '/now', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ endpoint: e }) })
       .then(async r => r.ok ? r.json() : { status: 'server ' + r.status, text: await r.text() }).catch(e2 => ({ status: 'network', text: String(e2 && e2.message || e2) }));
+    try { await (await caches.open('restinfo')).put('force', new Response(JSON.stringify({ until: Date.now() + 10000 }))); } catch (e) { /* no cache */ }
     let now = await pushNow(ep);
     // 404/410: Google dropped this registration (e.g. after the site's data was reset). Make a new one and try again.
     if (now.status === 404 || now.status === 410) { const ep2 = await renewPush(); if (ep2) { ep = ep2; now = await pushNow(ep); } }
@@ -981,10 +1011,18 @@ function notifyPanel() {
       : `שלב 1 ✓ (${host}). שלב 2 נכשל: ${now.status} ${String(now.text || '').slice(0, 160)}`;
     pushSig = '';   // the next timer change re-sends the real rest
   } }, 'בדיקה עם אפליקציה סגורה') : null;
-  return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'), closed, vib,
+  const logList = h('ol', { class: 'nt-log' });
+  const logBox = h('details', { class: 'nt-logbox' }, h('summary', null, 'מה קרה בהתראות האחרונות'), logList,
+    h('p', { class: 'small muted', style: 'margin:6px 0 0' }, 'הגיעה התראה בלי רטט? הרטט של התראה נקבע בטלפון ולא באפליקציה: לחיצה ארוכה על ההתראה ← הגדרות ← לוודא שהקטגוריה מוגדרת עם רטט. בגרסאות אנדרואיד חדשות יש גם הגדרה שמנמיכה רטט כשמגיעות כמה התראות ברצף (Notification cooldown), בהגדרות ← התראות. כדאי לכבות אותה.'));
+  logBox.addEventListener('toggle', async () => {
+    if (!logBox.open) return;
+    const list = (await readRestLog()).reverse(), tf = new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    logList.replaceChildren(...(list.length ? list.slice(0, 12).map(x => h('li', null, h('span', { class: 'num' }, tf.format(x.t)), ' ', x.ev)) : [h('li', null, 'עוד אין רישומים.')]));
+  });
+  return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'), closed, vib, logBox,
     h('span', { class: 'small', style: 'opacity:.6' }, 'גרסה ' + APP_VER));   // tells which version the phone is running
 }
-const APP_VER = '2026-12-02a';   // bump with each site upload
+const APP_VER = '2026-12-05a';   // bump with each site upload
 // Wake up exactly when the rest ends, not on the next 250 ms tick (background pages tick rarely).
 let endTO = null;
 function scheduleEnd() {
@@ -1032,7 +1070,7 @@ function tick() {
   const el = $('#tb-time'), e = tElapsed();
   if (T.total) {
     const left = T.total * 1000 - e;
-    if (left <= 0 && !T.done) { T.done = true; T.running = false; T.acc = T.total * 1000; beep(); bgAudio(false); const tRef = T; notifyRestDone(T.label).then(r => { tRef.nres = r; if (T === tRef) drawTimerBar(); }); drawTimerBar(); $('#sr').textContent = 'זמן המנוחה נגמר: ' + T.label; return; }
+    if (left <= 0 && !T.done) { T.done = true; T.running = false; T.acc = T.total * 1000; bgAudio(false); const tRef = T; restEnded(T.label, -left).then(r => { tRef.nres = r; if (T === tRef) drawTimerBar(); }); drawTimerBar(); $('#sr').textContent = 'זמן המנוחה נגמר: ' + T.label; return; }
     if (el) el.textContent = clock(left + 999);
     const f = $('#tb-fill'); if (f) f.style.width = Math.min(100, e / (T.total * 10)) + '%';
   } else if (el) el.textContent = clock(e);
@@ -2242,6 +2280,7 @@ function renderReport() {
 }
 
 initStore();
+clearRestNotes();   // the app was opened: the rest notification is no longer needed
 </script>
 
 <script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script>

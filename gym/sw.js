@@ -1,5 +1,5 @@
 // Offline support for the installed gym log (scope ./gym/). build-site.ps1 stamps the version, so every rebuild replaces the cache.
-const VERSION = '20261202022458';
+const VERSION = '20261205131423';
 const CACHE = 'gym-' + VERSION;
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', '../firebase-config.js'];
 
@@ -40,17 +40,30 @@ self.addEventListener('fetch', e => {
 
 // The push service (data-tools/push-worker) sends an empty push when a rest ends, also when the app is closed.
 // The page left the exercise name and the chosen vibration in the "restinfo" cache.
+async function restLog(ev) {   // a short log of recent alerts, shown in the gym log's timer options
+  try { const c = await caches.open('restinfo'), r = await c.match('log'), list = r ? await r.json() : [];
+    list.push({ t: Date.now(), ev }); await c.put('log', new Response(JSON.stringify(list.slice(-20)))); } catch (err) { /* no cache */ }
+}
 self.addEventListener('push', e => {
   e.waitUntil((async () => {
     let info = {};
     try { const r = await (await caches.open('restinfo')).match('rest'); if (r) info = await r.json(); } catch (err) { /* no info */ }
-    // The open app may have shown it already (same tag): don't buzz twice. (Only the app's own ones count, not earlier pushes.)
-    const open = await self.registration.getNotifications({ tag: 'rest-timer' });
-    if (open.some(n => n.data && !n.data.push && n.data.at > Date.now() - 120000)) return;
-    return self.registration.showNotification('זמן המנוחה נגמר', {
+    // The closed-app test marks its first push "show anyway", since the app is still open then.
+    let force = false;
+    try { const c = await caches.open('restinfo'), f = await c.match('force'); if (f) { force = (await f.json()).until > Date.now(); await c.delete('force'); } } catch (err) { /* no mark */ }
+    // The app (צלחת or the gym log) is on screen: it vibrates by itself, so no notification.
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (!force && wins.some(w => w.visibilityState === 'visible')) return restLog('השרת: האפליקציה על המסך, בלי התראה');
+    const open = (await self.registration.getNotifications()).filter(n => (n.tag || '').startsWith('rest-timer'));
+    // The app already showed this rest's notification itself (only when the push looked unavailable): don't buzz twice.
+    if (open.some(n => n.data && !n.data.push && n.data.at > Date.now() - 60000)) return restLog('השרת: האפליקציה כבר התריעה');
+    // A new notification each time, the previous one closed: Android alerts reliably for a new one, less so for an update.
+    open.forEach(n => n.close());
+    await self.registration.showNotification('זמן המנוחה נגמר', {
       body: info.label ? 'אפשר להתחיל את הסט הבא: ' + info.label : 'אפשר להתחיל את הסט הבא',
-      tag: 'rest-timer', renotify: true, vibrate: info.vib || [450], icon: './icon-192.png', badge: './icon-192.png',
+      tag: 'rest-timer-' + Date.now(), vibrate: info.vib || [450], icon: './icon-192.png', badge: './icon-192.png',
       lang: 'he', dir: 'rtl', data: { at: Date.now(), push: true } });
+    return restLog('השרת: נשלחה התראה' + (info.label ? ' (' + info.label + ')' : ''));
   })());
 });
 
