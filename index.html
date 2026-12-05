@@ -384,6 +384,24 @@ fieldset.field { border: 0; margin: 0; padding: 0; min-width: 0; }
 .dl-row { display: grid; grid-template-columns: 12px 1fr auto; gap: 2px 8px; align-items: center; }
 .dl-row i { width: 12px; height: 12px; border-radius: 3px; }
 .dl-row .dl-sub { grid-column: 2 / -1; font-size: var(--fs-xs); }
+/* Food photo (ChatGPT) */
+.ph-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px; border-radius: var(--r-s); background: var(--accent-soft); }
+.ph-start .muted { flex: 1 1 100%; }
+.ph-top { display: grid; gap: 8px; }
+.ph-img { display: block; width: 100%; max-height: 220px; object-fit: cover; border-radius: var(--r-s); background: var(--surface-2); }
+.ph-wait { margin: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--ink-2); min-height: 48px; }
+.ph-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) { .ph-dot { animation: phpulse 1s ease-in-out infinite alternate; } @keyframes phpulse { from { opacity: .25; transform: scale(.8); } } }
+.ph-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ph-item { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; border: 1px solid var(--line); border-radius: var(--r-s); padding: 8px 10px 8px 12px; }
+.ph-item.off { opacity: .55; }
+.ph-chk { display: grid; place-items: center; width: 40px; height: 40px; }
+.ph-chk input { width: 22px; height: 22px; accent-color: var(--accent); }
+.ph-main { display: grid; gap: 2px; min-width: 0; }
+.ph-main b { overflow-wrap: anywhere; }
+.ph-g { display: flex; align-items: center; gap: 4px; }
+.ph-g input { width: 70px; min-height: 40px; border: 1px solid var(--line-strong); border-radius: 10px; padding: 6px 8px; text-align: center; background: var(--surface); font-weight: 600; }
+.ph-item > .btn { grid-column: 2 / -1; justify-self: start; }
 /* Maintenance calories */
 .en-big { font-family: var(--f-display); font-weight: 600; font-size: 44px; line-height: 1.1; }
 .en-big .muted { font-family: var(--f-body); font-weight: 400; font-size: var(--fs-m); }
@@ -651,6 +669,7 @@ const ICONS = {
   copy: 'M9 9h10v11H9zM5 15V4h10',
   cloud: 'M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.6A3.8 3.8 0 0 1 17.5 18z',
   chart: 'M4 4v16h16M8 15l3.5-4 3 2.5L20 7',
+  camera: 'M4 8.5A2 2 0 0 1 6 6.5h2l1.5-2h5l1.5 2h2a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM9 13a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
   flame: 'M12 3c.6 3 4.5 5 4.5 9.5a4.5 4.5 0 0 1-9 0c0-2.3 1.2-3.8 2.3-5 .2 1.5.9 2.4 1.8 2.9.4-2.5 0-4.9.4-7.4z',
   users: 'M5.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6'
 };
@@ -2937,6 +2956,8 @@ function openSheet() {
 function closeSheet() {
   const sh = $('#sheet'), wasOpen = !sh.hidden;
   sh.hidden = true; sheet.food = null; sheet.entryId = null; sheet.editFoodId = null;
+  if (sheet.photo && sheet.photo.url) URL.revokeObjectURL(sheet.photo.url);
+  sheet.photo = null; sheet.replaceIdx = null;
   BEHIND_SHEET.forEach(q => { const el = $(q); if (el) el.inert = false; });
   if (wasOpen) {
     const back = sheetOpener; sheetOpener = null;
@@ -2991,18 +3012,160 @@ function openEdit(entryId) {
   sheet.qty = e.qty;
   renderSheet(); openSheet();
 }
+/* ---------- PHOTO: ChatGPT lists the foods in a meal photo; the person approves before anything is added ---------- */
+// The photo goes to our server (data-tools/ai-worker, on Cloudflare). It holds the OpenAI key and checks the sign-in and the
+// daily limits. The answer is names and grams only: the nutrition values always come from צלחת's own food data.
+const AI_URL = 'https://tzalachat-ai.sallaryandpension.workers.dev';
+// Local testing only (http://localhost…/?aitest): the photo screens without an account, against a stand-in reply.
+const AI_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has('aitest');
+const aiAvailable = () => AI_TEST || (state.mode === 'cloud' && !!CLOUD_USER);
+const PART_FACTORS = [0, 0.5, 1, 2];
+// The names the model should prefer, and the dishes whose ingredients it can mark as left out, halved or doubled.
+function aiMenu() {
+  return 'FOOD LIST:\n' + state.common.map(f => f.name).join('\n') +
+    '\n\nDISHES WITH INGREDIENTS:\n' + state.common.filter(f => f.parts).map(f => f.name + ': ' + f.parts.map(p => p[0]).join(', ')).join('\n');
+}
+// Shrink on the phone (longest side 1024 px, JPEG): a small upload and fewer image tokens.
+async function shrinkPhoto(file) {
+  let src;
+  try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) { src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); }); }
+  const k = Math.min(1, 1024 / Math.max(src.width, src.height));
+  const c = document.createElement('canvas'); c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.82);
+}
+function aiError(status, d) {
+  if (status === 401) return 'צריך להתחבר מחדש לחשבון כדי להשתמש בצילום.';
+  if (status === 429) return d.which === 'user' ? `הגעת למגבלה של ${d.limit} צילומים ביום. אפשר להמשיך מחר, או להוסיף ידנית.` : 'השירות הגיע למגבלה היומית הכוללת. אפשר להמשיך מחר.';
+  if (status === 503) return 'שירות הצילום עוד לא הוגדר: חסר מפתח OpenAI בשרת.';
+  if (status === 422) return 'ChatGPT לא הסכים לנתח את התמונה הזו.';
+  if (status === 400) return 'התמונה לא נשלחה כמו שצריך. נסו לצלם שוב.';
+  if (d.error === 'openai' && d.status === 401) return 'מפתח ה-OpenAI בשרת לא תקין.';
+  if (d.error === 'openai' && d.status === 429) return 'בחשבון OpenAI אין יתרה, או שהגעתם למגבלה שלו.';
+  return 'ChatGPT לא הצליח לנתח את התמונה כרגע. נסו שוב בעוד רגע.';
+}
+const phInputs = {};
+function photoInput(camera) {
+  const k = camera ? 'cam' : 'gal';
+  if (!phInputs[k]) {
+    phInputs[k] = h('input', { type: 'file', accept: 'image/*', capture: camera ? 'environment' : null, hidden: true,
+      onchange: e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; startPhoto(f); } });
+    document.body.append(phInputs[k]);
+  }
+  return phInputs[k];
+}
+async function startPhoto(file) {
+  if (!file) return;
+  if (sheet.photo && sheet.photo.url) URL.revokeObjectURL(sheet.photo.url);
+  const job = sheet.photo = { status: 'loading', url: URL.createObjectURL(file), items: [], note: null };
+  sheet.step = 'photo'; sheet.replaceIdx = null; renderSheet();
+  try {
+    const [image] = await Promise.all([shrinkPhoto(file), loadTz()]);
+    const token = AI_TEST ? 'test' : await CLOUD_USER.getIdToken();
+    const r = await fetch(AI_URL + '/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ image, menu: aiMenu(), hint: MEAL_NAME[sheet.meal] }) });
+    const d = await r.json().catch(() => ({}));
+    if (sheet.photo !== job) return;   // closed, or another photo taken meanwhile
+    if (!r.ok) { job.status = 'error'; job.error = aiError(r.status, d); }
+    else { job.items = (d.items || []).map(aiItem); job.note = d.note || null; job.left = d.left; job.status = 'review'; }
+  } catch (e) {
+    if (sheet.photo !== job) return;
+    job.status = 'error'; job.error = 'אין חיבור לשרת. בדקו את האינטרנט ונסו שוב.';
+  }
+  if (sheet.photo === job && !$('#sheet').hidden) renderSheet();
+}
+// One item of the answer -> a food of ours (the exact list name when the model gave one, otherwise the best search hit).
+function aiItem(x) {
+  const food = (x.match && state.common.find(f => f.name === x.match)) || searchFoods(String(x.name || ''))[0] || null;
+  let mods = null;
+  if (food && food.parts && Array.isArray(x.parts)) {
+    mods = food.parts.map(([label]) => {
+      const p = x.parts.find(y => y && y.label === label), v = p ? Number(p.factor) : 1;
+      return PART_FACTORS.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a), 1);
+    });
+    if (!isModded(mods)) mods = null;
+  }
+  const grams = clamp(Math.round((Number(x.grams) || 0) / 5) * 5, 0, 3000);
+  return { ai: String(x.name || ''), food, grams: grams || (food && food.serv ? food.serv.g : 100), mods, conf: x.confidence || 'medium', on: !!food };
+}
+function renderPhoto(body, title) {
+  const ph = sheet.photo;
+  title.textContent = 'מה יש בצלחת?';
+  const img = h('img', { class: 'ph-img', src: ph.url, alt: 'התמונה שצולמה' });
+  const again = h('button', { class: 'btn', type: 'button', onclick: () => photoInput(true).click() }, icon('camera'), 'צילום אחר');
+  const toSearch = h('button', { class: 'btn ghost', type: 'button', onclick: () => { sheet.photo = null; sheet.step = 'search'; renderSheet(); } }, 'חיפוש רגיל');
+  if (ph.status === 'loading') { body.replaceChildren(img, h('p', { class: 'ph-wait', role: 'status' }, h('span', { class: 'ph-dot', 'aria-hidden': 'true' }), 'ChatGPT מזהה מה יש בצלחת…')); return; }
+  if (ph.status === 'error') { body.replaceChildren(img, h('div', { class: 'notice bad', role: 'alert' }, ph.error), h('div', { class: 'row' }, again, toSearch)); return; }
+
+  const total = h('b', { class: 'num' });
+  const addBtn = h('button', { class: 'btn primary', type: 'button', style: 'flex:1', onclick: () => {
+    const on = ph.items.filter(i => i.on && i.food && i.grams > 0); if (!on.length) return;
+    const now = Date.now();
+    const entries = on.map((it, k) => {
+      const f = it.food, e = { id: uid4(), meal: sheet.meal, name: f.name, unit: { l: GR, g: 1, kind: 'gram' }, qty: it.grams, g: it.grams,
+        v: withMods(f, it.mods).v, src: f.src, code: f.src === 'custom' ? f.id : (f.code || ''), t: now + k };
+      if (it.mods) { e.mods = it.mods.slice(); e.note = modsNote(f, it.mods); }
+      return e;
+    });
+    setDay(sheet.date, getDay(sheet.date).entries.concat(entries)); closeSheet(); render();
+    toast(on.length === 1 ? on[0].food.name + ' נוסף' : `נוספו ${on.length} פריטים מהתמונה`);
+  } });
+  const upd = () => {
+    const on = ph.items.filter(i => i.on && i.food && i.grams > 0);
+    total.textContent = f0(on.reduce((s, i) => s + withMods(i.food, i.mods).v[0] * i.grams / 100, 0)) + ' ' + KC;
+    addBtn.textContent = on.length ? `הוספה ליומן (${on.length})` : 'אין מה להוסיף'; addBtn.disabled = !on.length;
+  };
+  const rows = ph.items.map((it, i) => {
+    const f = it.food, kc = h('span', { class: 'num muted small' });
+    const show = () => { const v = f && withMods(f, it.mods).v; kc.textContent = f ? `${f0(v[0] * it.grams / 100)} ${KC} · ${f1(v[1] * it.grams / 100)} ${GR} חלבון` : 'לא נמצא במאגר: אפשר לחפש מאכל מתאים'; };
+    const li = h('li', { class: 'ph-item' + (it.on ? '' : ' off') });
+    const label = f ? f.name : it.ai;
+    li.append(
+      h('label', { class: 'ph-chk' }, h('input', { type: 'checkbox', checked: it.on, disabled: !f, 'aria-label': 'להוסיף: ' + label,
+        onchange: e => { it.on = e.target.checked; li.classList.toggle('off', !it.on); upd(); } })),
+      h('div', { class: 'ph-main' }, h('b', null, label),
+        f && norm(f.name) !== norm(it.ai) && it.ai ? h('span', { class: 'muted small' }, 'זוהה: ' + it.ai) : null,
+        it.mods ? h('span', { class: 'small' }, modsNote(f, it.mods)) : null,
+        kc,
+        it.conf === 'low' ? h('span', { class: 'chip warn', style: 'justify-self:start' }, 'לא בטוח') : null),
+      h('div', { class: 'ph-g' }, h('input', { type: 'number', inputmode: 'numeric', min: 0, max: 3000, step: 5, value: it.grams, disabled: !f, 'aria-label': 'גרמים: ' + label,
+        oninput: e => { it.grams = clamp(+e.target.value || 0, 0, 3000); show(); upd(); } }), h('span', { class: 'muted small' }, GR)),
+      h('button', { class: 'btn ghost small', type: 'button', 'data-k': 'ph-' + i, onclick: () => { sheet.replaceIdx = i; sheet.query = it.ai; sheet.step = 'search'; renderSheet(); } }, f ? 'החלפת המאכל' : 'חיפוש מאכל'));
+    show();
+    return li;
+  });
+  const mealSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'ארוחה' }, MEALS.map(m => h('button', { type: 'button', 'aria-pressed': String(sheet.meal === m.id),
+    onclick: ev => { sheet.meal = m.id; for (const b of mealSeg.children) b.setAttribute('aria-pressed', String(b === ev.currentTarget)); } }, m.name)));
+  body.replaceChildren(...[
+    h('div', { class: 'ph-top' }, img, h('p', { style: 'margin:0' }, ph.items.length ? `זוהו ${ph.items.length === 1 ? 'פריט אחד' : ph.items.length + ' פריטים'}. בדקו את המאכלים והכמויות, ואז הוסיפו.` : 'לא זוהו מאכלים בתמונה.'),
+      ph.note ? h('p', { class: 'muted small', style: 'margin:0' }, ph.note) : null),
+    rows.length ? h('ul', { class: 'ph-list' }, rows) : null,
+    h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'ארוחה'), mealSeg),
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', null, 'סך הכול: ', total), ph.left != null ? h('span', { class: 'muted small num' }, `נשארו היום ${ph.left} צילומים`) : null),
+    h('div', { class: 'row' }, addBtn, again),
+    h('p', { class: 'muted small', style: 'margin:0' }, 'הכמויות הן הערכה של ChatGPT מהתמונה, והן יכולות לטעות בעשרות אחוזים. הערכים התזונתיים נלקחים מהמאגר של צלחת. התמונה נשלחת ל-OpenAI לניתוח ולא נשמרת ביומן.')].filter(Boolean));
+  upd();
+}
 function renderSheet() {
   const body = $('#sheet-body'), title = $('#sheet-title');
   if (sheet.step === 'search') {
-    title.textContent = 'הוספה ל' + MEAL_NAME[sheet.meal];
+    const replacing = !!sheet.photo && sheet.replaceIdx != null;
+    title.textContent = replacing ? 'החלפת פריט מהתמונה' : 'הוספה ל' + MEAL_NAME[sheet.meal];
     const q = h('input', { type: 'search', id: 'food-q', value: sheet.query, placeholder: "חיפוש: קוטג', שניצל, במבה…", autocomplete: 'off', 'aria-label': 'חיפוש מאכל',
       oninput: e => { sheet.query = e.target.value; renderResults(); } });
-    body.replaceChildren(h('div', { class: 'field' }, q), h('div', { id: 'results-box' }),
-      h('div', { class: 'row' },
+    const photoRow = !replacing && aiAvailable() ? h('div', { class: 'ph-start' },
+      h('button', { class: 'btn primary', type: 'button', onclick: () => photoInput(true).click() }, icon('camera'), 'צילום מנה'),
+      h('button', { class: 'btn ghost small', type: 'button', onclick: () => photoInput(false).click() }, 'תמונה מהגלריה'),
+      h('span', { class: 'muted small' }, 'ChatGPT יזהה מה יש בצלחת ויעריך כמויות, ואתם מאשרים לפני ההוספה.')) : null;
+    body.replaceChildren(...[photoRow, h('div', { class: 'field' }, q), h('div', { id: 'results-box' }),
+      replacing ? h('div', { class: 'row' }, h('button', { class: 'btn ghost', type: 'button', onclick: () => { sheet.replaceIdx = null; sheet.query = ''; sheet.step = 'photo'; renderSheet(); } }, 'חזרה לתמונה'))
+      : h('div', { class: 'row' },
         h('button', { class: 'btn add', type: 'button', onclick: () => { sheet.combo = { name: '', items: [], q: '', editId: null }; sheet.step = 'combo'; renderSheet(); } }, icon('plus'), 'הרכבת מנה מכמה מאכלים'),
-        h('button', { class: 'btn ghost', onclick: () => { sheet.step = 'custom'; renderSheet(); } }, 'לא מצאת? הוספת מאכל משלך')));
+        h('button', { class: 'btn ghost', onclick: () => { sheet.step = 'custom'; renderSheet(); } }, 'לא מצאת? הוספת מאכל משלך'))].filter(Boolean));
     renderResults();
-  } else if (sheet.step === 'amount') renderAmount(body, title);
+  } else if (sheet.step === 'photo') renderPhoto(body, title);
+  else if (sheet.step === 'amount') renderAmount(body, title);
   else if (sheet.step === 'analysis') renderAnalysis(body, title);
   else if (sheet.step === 'combo') renderCombo(body, title);
   else renderCustom(body, title);
@@ -3011,6 +3174,7 @@ function renderResults() {
   const box = $('#results-box'); if (!box) return;
   if (state.foodsError) { box.replaceChildren(h('div', { class: 'notice bad' }, 'רשימת המאכלים לא נטענה. אפשר להוסיף מאכל משלך בינתיים.')); return; }
   const q = sheet.query.trim();
+  if (!q && sheet.photo && sheet.replaceIdx != null) { box.replaceChildren(h('p', { class: 'muted', style: 'margin:0' }, 'מקלידים שם של מאכל, ובוחרים אותו במקום מה שזוהה בתמונה.')); return; }
   if (!q) {
     const rec = recentFoods();
     if (!rec.length) { box.replaceChildren(h('p', { class: 'muted', style: 'margin:0' }, 'מקלידים שם של מאכל. יש כאן כ-320 מאכלים ישראליים נפוצים עם מנה טיפוסית, ועוד כ-4,500 מאכלים ממאגר צמרת.')); return; }
@@ -3036,6 +3200,14 @@ function quickAdd(e) {
   setDay(sheet.date, entries); closeSheet(); render(); toast(e.name + ' נוסף');
 }
 function pickFood(f) {
+  // Chosen in place of an item from a photo: back to the photo's list.
+  if (sheet.photo && sheet.replaceIdx != null) {
+    const it = sheet.photo.items[sheet.replaceIdx];
+    if (it) { it.food = f; it.mods = null; it.on = true; if (!it.grams) it.grams = f.serv ? f.serv.g : 100; }
+    const back = sheet.replaceIdx; sheet.replaceIdx = null; sheet.query = ''; sheet.step = 'photo'; renderSheet();
+    setTimeout(() => { const b = document.querySelector('[data-k="ph-' + back + '"]'); if (b) b.focus(); }, 0);
+    return;
+  }
   sheet.food = f; sheet.step = 'amount'; sheet.mods = f.parts ? f.parts.map(() => 1) : null; sheet.partsOpen = false;
   const opts = unitOptions(f);
   sheet.unitIdx = defaultUnitIdx(opts, f.spoon);
