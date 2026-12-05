@@ -1518,13 +1518,17 @@ const liveVib = () => GYM_VIBS[myGym().vib] || GYM_VIBS.one;
 function liveBeep() {   // vibration only (no sound, by request), as chosen in the gym log
   try { if (navigator.vibrate) navigator.vibrate(liveVib()); } catch (e) { /* ignore */ }
 }
-function liveNotify(label) {
+// The rest-end notification comes only from the gym log's push (one alert per rest, by one path).
+// Opening צלחת closes it, like opening the gym log does.
+async function clearRestNotes() {
   try {
-    if (!('Notification' in window) || Notification.permission !== 'granted' || !navigator.serviceWorker) return;
-    navigator.serviceWorker.ready.then(r => r.showNotification('זמן המנוחה נגמר', { body: label ? 'אפשר להתחיל את הסט הבא: ' + label : 'אפשר להתחיל את הסט הבא',
-      tag: 'rest-timer', renotify: true, vibrate: liveVib(), icon: 'icon-192.png', lang: 'he', dir: 'rtl', data: { url: './gym/' } })).catch(() => {});
-  } catch (e) { /* ignore */ }
+    if (!navigator.serviceWorker) return;
+    for (const reg of await navigator.serviceWorker.getRegistrations())
+      for (const n of await reg.getNotifications()) if ((n.tag || '').startsWith('rest-timer')) n.close();
+  } catch (e) { /* none */ }
 }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') clearRestNotes(); });
+clearRestNotes();
 function updateLiveBar() {
   const el = $('#live'); if (!el) return;
   const g = state.pid ? myGym().cur : null, show = !!g && state.mode === 'cloud' && !!state.profile && !state.needLogin;
@@ -1538,7 +1542,9 @@ function updateLiveBar() {
   else if (r && r.end > now) { const s = Math.ceil((r.end - now) / 1000); main = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); sub = 'מנוחה · ' + (r.label || ''); }
   else if (r && r.end) {
     done = now - r.end < 60000; main = done ? 'המנוחה נגמרה' : 'אימון פעיל'; sub = done ? (r.label || '') : 'חזרה לאימון';
-    if (liveAlerted !== r.end && now - r.end < 30000) { liveAlerted = r.end; liveBeep(); liveNotify(r.label); }
+    // On screen right at the end: vibrate here (the push skips its notification while the app is on screen).
+    // Opened later: no buzz, the push already alerted.
+    if (liveAlerted !== r.end) { liveAlerted = r.end; if (document.visibilityState === 'visible' && now - r.end < 5000) liveBeep(); }
   } else { main = 'אימון פעיל'; sub = `${g.items.length} תרגילים · חזרה לאימון`; }
   el.classList.toggle('done', done);
   el.setAttribute('aria-label', `${main}, ${sub}. מעבר ליומן הכושר`);
