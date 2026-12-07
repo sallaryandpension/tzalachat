@@ -386,7 +386,16 @@ fieldset.field { border: 0; margin: 0; padding: 0; min-width: 0; }
 .dl-row .dl-sub { grid-column: 2 / -1; font-size: var(--fs-xs); }
 /* Food photo (ChatGPT) */
 .ph-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px; border-radius: var(--r-s); background: var(--accent-soft); }
-.ph-start .muted { flex: 1 1 100%; }
+.ph-start .muted, .ph-start .field { flex: 1 1 100%; }
+.ph-start textarea { font: inherit; color: inherit; width: 100%; min-height: 46px; max-height: 150px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); resize: vertical; field-sizing: content; }
+.ph-start textarea:focus { border-color: var(--accent); }
+.ph-start textarea::placeholder { color: var(--muted); }
+.ph-said { margin: 0; background: var(--surface-2); border-radius: var(--r-s); padding: 8px 12px; overflow-wrap: anywhere; }
+.ph-fix { display: grid; gap: 6px; background: var(--accent-soft); border-radius: var(--r-s); padding: 12px; }
+.ph-fix > label { font-weight: 600; font-size: var(--fs-s); }
+.ph-fixrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.ph-fixrow input { min-width: 0; min-height: 46px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); }
+.ph-fixrow input:focus { border-color: var(--accent); }
 .ph-top { display: grid; gap: 8px; }
 .ph-img { display: block; width: 100%; max-height: 220px; object-fit: cover; border-radius: var(--r-s); background: var(--surface-2); }
 .ph-wait { margin: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--ink-2); min-height: 48px; }
@@ -2974,7 +2983,7 @@ function closeSheet() {
   const sh = $('#sheet'), wasOpen = !sh.hidden;
   sh.hidden = true; sheet.food = null; sheet.entryId = null; sheet.editFoodId = null;
   if (sheet.photo && sheet.photo.url) URL.revokeObjectURL(sheet.photo.url);
-  sheet.photo = null; sheet.replaceIdx = null;
+  sheet.photo = null; sheet.replaceIdx = null; sheet.desc = '';
   BEHIND_SHEET.forEach(q => { const el = $(q); if (el) el.inert = false; });
   if (wasOpen) {
     const back = sheetOpener; sheetOpener = null;
@@ -3065,57 +3074,84 @@ async function aiPost(path, body) {
 const AI_OFFLINE = 'אין חיבור לשרת. בדקו את האינטרנט ונסו שוב.';
 function aiError(status, d, lookup) {
   if (status === 401) return 'צריך להתחבר מחדש לחשבון כדי להשתמש ב-ChatGPT.';
-  if (status === 429) return d.which === 'user' ? `הגעת למגבלה של ${d.limit} ${lookup ? 'חיפושי ערכים' : 'צילומים'} ביום. אפשר להמשיך מחר, או להוסיף ידנית.` : 'השירות הגיע למגבלה היומית הכוללת. אפשר להמשיך מחר.';
+  if (status === 429) return d.which === 'user' ? `הגעת למגבלה של ${d.limit} ${lookup ? 'חיפושי ערכים' : 'ניתוחים'} ביום. אפשר להמשיך מחר, או להוסיף ידנית.` : 'השירות הגיע למגבלה היומית הכוללת. אפשר להמשיך מחר.';
   if (status === 503 && d.error === 'no-key') return 'השירות עוד לא הוגדר: חסר מפתח OpenAI בשרת.';
   if (!d.error && status >= 500) return 'השרת עמוס כרגע. נסו שוב בעוד רגע.';   // a Cloudflare error page (e.g. a resource limit), not our JSON
-  if (status === 422) return lookup ? 'ChatGPT לא הסכים לחפש את זה.' : 'ChatGPT לא הסכים לנתח את התמונה הזו.';
-  if (status === 400) return lookup ? 'החיפוש לא נשלח כמו שצריך. נסו שם אחר.' : 'התמונה לא נשלחה כמו שצריך. נסו לצלם שוב.';
+  if (status === 422) return lookup ? 'ChatGPT לא הסכים לחפש את זה.' : 'ChatGPT לא הסכים לנתח את זה.';
+  if (status === 400) return lookup ? 'החיפוש לא נשלח כמו שצריך. נסו שם אחר.' : 'הבקשה לא נשלחה כמו שצריך. נסו שוב.';
   if (d.error === 'openai' && d.status === 401) return 'מפתח ה-OpenAI בשרת לא תקין.';
   if (d.error === 'openai' && d.status === 429) return 'בחשבון OpenAI אין יתרה, או שהגעתם למגבלה שלו.';
-  return lookup ? 'ChatGPT לא הצליח למצוא ערכים כרגע.' : 'ChatGPT לא הצליח לנתח את התמונה כרגע. נסו שוב בעוד רגע.';
+  return lookup ? 'ChatGPT לא הצליח למצוא ערכים כרגע.' : 'ChatGPT לא הצליח לנתח את המנה כרגע. נסו שוב בעוד רגע.';
 }
 const phInputs = {};
 function photoInput(camera) {
   const k = camera ? 'cam' : 'gal';
   if (!phInputs[k]) {
     phInputs[k] = h('input', { type: 'file', accept: 'image/*', capture: camera ? 'environment' : null, hidden: true,
-      onchange: e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; startPhoto(f); } });
+      onchange: e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) startMeal(f); } });
     document.body.append(phInputs[k]);
   }
   return phInputs[k];
 }
-async function startPhoto(file) {
-  if (!file) return;
+// A meal from a photo, from the person's own words (the text box of the add screen), or both.
+async function startMeal(file) {
+  const text = (sheet.desc || '').trim();
+  if (!file && text.length < 2) return;
   if (sheet.photo && sheet.photo.url) URL.revokeObjectURL(sheet.photo.url);
-  const job = sheet.photo = { status: 'loading', url: URL.createObjectURL(file), items: [], note: null };
+  const job = sheet.photo = { status: 'loading', url: file ? URL.createObjectURL(file) : null, image: null, text, fixes: [], items: [], note: null };
   sheet.step = 'photo'; sheet.replaceIdx = null; renderSheet();
   try {
-    const [image] = await Promise.all([shrinkPhoto(file), loadTz()]);
-    const { ok, status, d } = await aiPost('/analyze', { image, menu: aiMenu(), hint: MEAL_NAME[sheet.meal] });
-    if (sheet.photo !== job) return;   // closed, or another photo taken meanwhile
+    [job.image] = await Promise.all([file ? shrinkPhoto(file) : null, loadTz()]);
+    const { ok, status, d } = await aiPost('/analyze', { image: job.image, text, menu: aiMenu(), hint: MEAL_NAME[sheet.meal] });
+    if (sheet.photo !== job) return;   // closed, or another meal started meanwhile
     if (!ok) { job.status = 'error'; job.error = aiError(status, d); }
     else { job.items = (d.items || []).map(aiItem); job.note = d.note || null; job.left = d.left; job.status = 'review'; }
   } catch (e) {
     if (sheet.photo !== job) return;
     job.status = 'error'; job.error = AI_OFFLINE;
   }
-  drawPhoto(job);
-  const missing = job.items.filter(it => !it.food);
-  if (missing.length) lookupItems(job, missing);
+  drawPhoto(job); lookupNew(job);
+}
+const lookupNew = job => { const missing = job.items.filter(it => !it.food && !it.look); if (missing.length) lookupItems(job, missing); };
+// The person wrote what is wrong ("ספרינג רול עוף"). ChatGPT returns the whole list again; an item the correction is not
+// about stays the same object, with everything the person already changed in it.
+async function fixMeal(job, fix) {
+  const sent = job.items.map(it => ({ it, name: it.food ? it.food.name : it.ai, grams: it.grams })), words = [job.text, ...job.fixes];
+  job.fixing = true; job.fixErr = ''; drawPhoto(job);
+  try {
+    const { ok, status, d } = await aiPost('/analyze', { image: job.image, menu: aiMenu(), hint: MEAL_NAME[sheet.meal],
+      ...(sent.length ? { text: words.filter(Boolean).join(' · '), fix, current: sent.map(s => ({ name: s.name, grams: s.grams, note: s.it.mods ? modsNote(s.it.food, s.it.mods) : '' })) }
+        : { text: [...words, fix].filter(Boolean).join(' · ') }) });   // nothing was recognized: the words are a description
+    if (sheet.photo !== job) return;
+    if (!ok) job.fixErr = aiError(status, d);
+    else if (!(d.items || []).length) job.fixErr = d.note || 'ChatGPT לא הבין את התיקון. נסו לכתוב אותו אחרת.';
+    else { job.items = d.items.map(x => fixedItem(x, sent)); job.note = d.note || null; job.left = d.left; job.fixes.push(fix); job.fixText = ''; }
+  } catch (e) { job.fixErr = AI_OFFLINE; }
+  if (sheet.photo !== job) return;
+  job.fixing = false; drawPhoto(job); lookupNew(job);
+}
+function fixedItem(x, sent) {
+  const s = x.from != null ? sent[x.from - 1] : null;
+  if (!s || s.used || norm(x.name || '') !== norm(s.name)) return aiItem(x);
+  s.used = true; const it = s.it, g = Math.round(Number(x.grams) || 0);
+  if (g > 0 && Math.abs(g - s.grams) >= 1) it.grams = clamp(g, 0, 3000);
+  if (it.food && it.food.parts && Array.isArray(x.parts)) it.mods = partMods(it.food, x.parts);
+  return it;
+}
+// Ingredient factors of a dish, as the model gave them by label -> our steps (left out, half, regular, double); null when nothing changed.
+function partMods(food, parts) {
+  const mods = food.parts.map(([label]) => {
+    const p = parts.find(y => y && y.label === label), v = p ? Number(p.factor) : 1;
+    return PART_FACTORS.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a), 1);
+  });
+  return isModded(mods) ? mods : null;
 }
 // One item of the answer -> a food of ours, when the model named one of the list or the name is exactly the same.
 function aiItem(x) {
   const nn = norm(x.name || ''), same = f => f.name === x.match;
   const food = (x.match && (customIndex.find(same) || state.common.find(same))) ||
     (nn && (customIndex.find(f => f.q === nn) || state.common.find(f => norm(f.name) === nn) || state.tz.find(f => f.q === nn))) || null;
-  let mods = null;
-  if (food && food.parts && Array.isArray(x.parts)) {
-    mods = food.parts.map(([label]) => {
-      const p = x.parts.find(y => y && y.label === label), v = p ? Number(p.factor) : 1;
-      return PART_FACTORS.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a), 1);
-    });
-    if (!isModded(mods)) mods = null;
-  }
+  const mods = food && food.parts && Array.isArray(x.parts) ? partMods(food, x.parts) : null;
   const grams = clamp(Math.round((Number(x.grams) || 0) / 5) * 5, 0, 3000);
   return { ai: String(x.name || ''), food, grams: grams || (food && food.serv ? food.serv.g : 100), mods, conf: x.confidence || 'medium', on: !!food, save: true };
 }
@@ -3164,7 +3200,7 @@ function askByName(name) {
     Object.assign(job.items[i], { ai: name, food: null, mods: null, on: false, open: false, save: true });
     sheet.replaceIdx = null; sheet.query = ''; sheet.step = 'photo'; lookupItems(job, [job.items[i]], true); return;
   }
-  const own = sheet.photo = { status: 'review', url: null, byName: true, note: null, items: [{ ai: name, food: null, grams: 0, mods: null, conf: 'high', on: false, save: true }] };
+  const own = sheet.photo = { status: 'review', url: null, image: null, text: name, fixes: [], byName: true, note: null, items: [{ ai: name, food: null, grams: 0, mods: null, conf: 'high', on: false, save: true }] };
   sheet.replaceIdx = null; sheet.step = 'photo'; lookupItems(own, own.items, true);
 }
 // Redraw the approval screen after an answer arrives, without moving the page or losing the field being typed in.
@@ -3215,12 +3251,13 @@ function addPhotoItems(ph, on) {
 }
 function renderPhoto(body, title) {
   const ph = sheet.photo;
-  title.textContent = ph.byName ? 'ערכים מ-ChatGPT' : 'מה יש בצלחת?';
+  title.textContent = ph.byName ? 'ערכים מ-ChatGPT' : ph.url ? 'מה יש בצלחת?' : 'מה אכלת?';
   const img = ph.url ? h('img', { class: 'ph-img', src: ph.url, alt: 'התמונה שצולמה' }) : null;
   const again = h('button', { class: 'btn', type: 'button', onclick: () => photoInput(true).click() }, icon('camera'), 'צילום אחר');
-  const toSearch = h('button', { class: ph.byName ? 'btn' : 'btn ghost', type: 'button', onclick: () => { sheet.photo = null; sheet.step = 'search'; renderSheet(); } }, ph.byName ? 'חזרה' : 'חיפוש רגיל');
-  if (ph.status === 'loading') { body.replaceChildren(img, h('p', { class: 'ph-wait', role: 'status' }, h('span', { class: 'ph-dot', 'aria-hidden': 'true' }), 'ChatGPT מזהה מה יש בצלחת…')); return; }
-  if (ph.status === 'error') { body.replaceChildren(img, h('div', { class: 'notice bad', role: 'alert' }, ph.error), h('div', { class: 'row' }, again, toSearch)); return; }
+  const toSearch = h('button', { class: ph.url ? 'btn ghost' : 'btn', type: 'button', onclick: () => { if (ph.url) URL.revokeObjectURL(ph.url); sheet.photo = null; sheet.step = 'search'; renderSheet(); } }, ph.url ? 'חיפוש רגיל' : 'חזרה');
+  const said = ph.text && !ph.byName ? h('p', { class: 'ph-said' }, h('span', { class: 'muted small' }, 'כתבת: '), ph.text) : null;
+  if (ph.status === 'loading') { body.replaceChildren(...[img, said, h('p', { class: 'ph-wait', role: 'status' }, h('span', { class: 'ph-dot', 'aria-hidden': 'true' }), ph.url ? 'ChatGPT מזהה מה יש בצלחת…' : 'ChatGPT קורא את התיאור…')].filter(Boolean)); return; }
+  if (ph.status === 'error') { body.replaceChildren(...[img, said, h('div', { class: 'notice bad', role: 'alert' }, ph.error), h('div', { class: 'row' }, ph.url ? again : h('button', { class: 'btn primary', type: 'button', onclick: () => startMeal(null) }, 'לנסות שוב'), toSearch)].filter(Boolean)); return; }
 
   const chosen = () => ph.items.filter(i => i.on && i.food && i.grams > 0);
   const total = h('b', { class: 'num' }), pending = h('p', { class: 'muted small', style: 'margin:0', role: 'status' }), err = h('div', { class: 'err', role: 'alert' });
@@ -3240,7 +3277,7 @@ function renderPhoto(body, title) {
   const upd = () => {
     const on = chosen(), wait = ph.items.filter(i => i.look === 'wait').length;
     total.textContent = f0(on.reduce((s, i) => s + withMods(i.food, i.mods).v[0] * i.grams / 100, 0)) + ' ' + KC;
-    addBtn.textContent = on.length ? `הוספה ליומן (${on.length})` : wait ? 'מחפש ערכים…' : 'אין מה להוסיף'; addBtn.disabled = !on.length;
+    addBtn.textContent = ph.fixing ? 'מתקן את הרשימה…' : on.length ? `הוספה ליומן (${on.length})` : wait ? 'מחפש ערכים…' : 'אין מה להוסיף'; addBtn.disabled = !on.length || !!ph.fixing;
     pending.textContent = wait && on.length ? (wait === 1 ? 'עוד מחפש ערכים לפריט אחד. אם תוסיפו עכשיו, הוא לא ייכלל.' : `עוד מחפש ערכים ל-${wait} פריטים. אם תוסיפו עכשיו, הם לא ייכללו.`) : '';
     pending.hidden = !pending.textContent;
     mealBox.hidden = on.length < 2; mealField.hidden = !ph.asMeal;
@@ -3250,18 +3287,29 @@ function renderPhoto(body, title) {
   const rows = ph.items.map((it, i) => photoRow(it, i, upd, keepBoxes));
   const mealSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'ארוחה' }, MEALS.map(m => h('button', { type: 'button', 'aria-pressed': String(sheet.meal === m.id),
     onclick: ev => { sheet.meal = m.id; for (const b of mealSeg.children) b.setAttribute('aria-pressed', String(b === ev.currentTarget)); } }, m.name)));
-  const intro = ph.byName ? 'בדקו את הערכים והכמות, ואז הוסיפו.' : ph.items.length ? `זוהו ${ph.items.length === 1 ? 'פריט אחד' : ph.items.length + ' פריטים'}. בדקו את המאכלים והכמויות, ואז הוסיפו.` : 'לא זוהו מאכלים בתמונה.';
+  const intro = ph.byName ? 'בדקו את הערכים והכמות, ואז הוסיפו.' : ph.items.length ? `זוהו ${ph.items.length === 1 ? 'פריט אחד' : ph.items.length + ' פריטים'}. בדקו את המאכלים והכמויות, ואז הוסיפו.` : ph.url ? 'לא זוהו מאכלים בתמונה. אפשר לכתוב מה יש בה.' : 'לא זוהו מאכלים בתיאור.';
+  // Tell ChatGPT in words what is wrong
+  const fixIn = h('input', { type: 'text', id: 'ph-fix', maxlength: 300, value: ph.fixText || '', readOnly: !!ph.fixing, enterkeyhint: 'send', autocomplete: 'off', 'data-k': 'ph-fix',
+    placeholder: ph.items.length ? 'למשל: ספרינג רול עוף, לא ירקות' : 'למשל: צלחת אורז עם עדשים', oninput: e => { ph.fixText = e.target.value; } });
+  const fixBox = h('form', { class: 'ph-fix', novalidate: true, onsubmit: e => { e.preventDefault(); const t = (ph.fixText || '').trim(); if (ph.fixing) return; if (t.length < 2) { fixIn.focus(); return; } fixMeal(ph, t); } },
+    h('label', { for: 'ph-fix' }, ph.items.length ? 'משהו לא נכון? כתבו ל-ChatGPT' : 'מה יש במנה?'),
+    h('div', { class: 'ph-fixrow' }, fixIn, h('button', { class: 'btn', type: 'submit', disabled: !!ph.fixing, 'data-k': 'ph-fixgo' }, ph.items.length ? 'תיקון' : 'שליחה')),
+    ph.fixing ? h('span', { class: 'ph-find small', role: 'status' }, h('span', { class: 'ph-dot', 'aria-hidden': 'true' }), 'ChatGPT מתקן את הרשימה…')
+      : ph.fixErr ? h('span', { class: 'err', role: 'alert' }, ph.fixErr)
+      : ph.fixes.length ? h('span', { class: 'small', role: 'status' }, '✓ הרשימה עודכנה לפי: ', h('b', null, ph.fixes[ph.fixes.length - 1]))
+      : !ph.items.length ? null : h('span', { class: 'muted small' }, 'אפשר לתקן מאכל, כמות או רכיב, להוסיף משהו שחסר או להוריד משהו שלא אכלת.'));
   body.replaceChildren(...[
-    h('div', { class: 'ph-top' }, img, h('p', { style: 'margin:0' }, intro), ph.note ? h('p', { class: 'muted small', style: 'margin:0' }, ph.note) : null),
+    h('div', { class: 'ph-top' }, img, said, h('p', { style: 'margin:0' }, intro), ph.note ? h('p', { class: 'muted small', style: 'margin:0' }, ph.note) : null),
     rows.length ? h('ul', { class: 'ph-list' }, rows) : null,
+    fixBox,
     mealBox,
     h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'ארוחה'), mealSeg),
-    h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', null, 'סך הכול: ', total), ph.left != null ? h('span', { class: 'muted small num' }, `נשארו היום ${ph.left} צילומים`) : null),
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', null, 'סך הכול: ', total), ph.left != null ? h('span', { class: 'muted small num' }, `נשארו היום ${ph.left} ניתוחים`) : null),
     pending, err,
-    h('div', { class: 'row' }, addBtn, ph.byName ? toSearch : again),
-    h('p', { class: 'muted small', style: 'margin:0' }, (ph.byName ? '' : 'הכמויות הן הערכה מהתמונה, והן יכולות לטעות בעשרות אחוזים. ') +
+    h('div', { class: 'row' }, addBtn, ph.url ? again : toSearch),
+    h('p', { class: 'muted small', style: 'margin:0' }, (ph.byName ? '' : 'הכמויות הן הערכה, והן יכולות לטעות בעשרות אחוזים. ') +
       'מאכל שיש במאגר של צלחת מקבל את הערכים מהמאגר. מאכל שאין בו מקבל ערכים ש-ChatGPT מצא ברשת, והם מסומנים. ' +
-      (ph.byName ? 'ל-OpenAI נשלח רק שם המאכל.' : 'ל-OpenAI נשלחים התמונה, שם הארוחה ושמות המאכלים ששמרתם. התמונה לא נשמרת ביומן.'))].filter(Boolean));
+      (ph.byName ? 'ל-OpenAI נשלח שם המאכל, ואם כותבים תיקון גם הוא, עם שם הארוחה ושמות המאכלים ששמרתם.' : 'ל-OpenAI נשלחים ' + (ph.url ? 'התמונה, ' : '') + 'מה שכתבתם, שם הארוחה ושמות המאכלים ששמרתם.' + (ph.url ? ' התמונה לא נשמרת ביומן.' : '')))].filter(Boolean));
   upd();
 }
 function photoRow(it, i, upd, keepBoxes) {
@@ -3271,7 +3319,7 @@ function photoRow(it, i, upd, keepBoxes) {
     const f = it.food; off.hidden = !f || !isOwn(f) || !valuesOff(f);
     if (f) { const v = withMods(f, it.mods).v; kc.textContent = `${f0(v[0] * it.grams / 100)} ${KC} · ${f1(v[1] * it.grams / 100)} ${GR} חלבון`; }
   };
-  const replace = label => h('button', { class: 'btn ghost small', type: 'button', 'data-k': 'ph-' + i, onclick: () => { sheet.replaceIdx = i; sheet.query = it.ai; sheet.step = 'search'; renderSheet(); } }, label);
+  const replace = label => h('button', { class: 'btn ghost small', type: 'button', 'data-k': 'ph-' + i, disabled: !!sheet.photo.fixing, onclick: () => { sheet.replaceIdx = i; sheet.query = it.ai; sheet.step = 'search'; renderSheet(); } }, label);
   const chk = h('input', { type: 'checkbox', checked: it.on, disabled: !it.food, 'data-k': 'ph-on-' + i, 'aria-label': 'להוסיף: ' + f0name,
     onchange: e => { it.on = e.target.checked; li.classList.toggle('off', !it.on); upd(); } });
   const gIn = h('input', { type: 'number', inputmode: 'numeric', min: 0, max: 3000, step: 5, value: it.grams || '', disabled: !it.food, 'data-k': 'ph-g-' + i, 'aria-label': 'גרמים: ' + f0name,
@@ -3324,19 +3372,30 @@ function photoRow(it, i, upd, keepBoxes) {
   show();
   return li;
 }
+// Top of the add screen: describe the meal, photograph it, or both (the words then go with the photo).
+function mealStart() {
+  const ready = () => (sheet.desc || '').trim().length > 1;
+  const byText = h('button', { class: 'btn', type: 'button', hidden: !ready(), onclick: () => startMeal(null) }, 'ניתוח לפי מה שכתבתי');
+  const ta = h('textarea', { id: 'ph-desc', rows: 1, maxlength: 600, 'aria-describedby': 'ph-desc-h', placeholder: 'למשל: 2 ספרינג רול עוף, צלוחית אורז וקולה זירו',
+    oninput: e => { sheet.desc = e.target.value; byText.hidden = !ready(); } });
+  ta.value = sheet.desc || '';
+  return h('section', { class: 'ph-start', 'aria-label': 'הוספת מנה עם ChatGPT' },
+    h('div', { class: 'field' }, h('label', { for: 'ph-desc' }, 'מה אכלת? אפשר לצלם, לכתוב, או גם וגם'), ta),
+    h('button', { class: 'btn primary', type: 'button', onclick: () => photoInput(true).click() }, icon('camera'), 'צילום מנה'),
+    h('button', { class: 'btn ghost small', type: 'button', onclick: () => photoInput(false).click() }, 'תמונה מהגלריה'),
+    byText,
+    h('span', { class: 'muted small', id: 'ph-desc-h' }, 'ChatGPT יזהה את המאכלים ויעריך כמויות, ואתם מאשרים לפני ההוספה.'));
+}
 function renderSheet() {
   const body = $('#sheet-body'), title = $('#sheet-title');
   if (sheet.step === 'search') {
     const replacing = !!sheet.photo && sheet.replaceIdx != null;
-    title.textContent = replacing ? 'החלפת פריט מהתמונה' : 'הוספה ל' + MEAL_NAME[sheet.meal];
+    title.textContent = replacing ? 'החלפת פריט' : 'הוספה ל' + MEAL_NAME[sheet.meal];
     const q = h('input', { type: 'search', id: 'food-q', value: sheet.query, placeholder: "חיפוש: קוטג', שניצל, במבה…", autocomplete: 'off', 'aria-label': 'חיפוש מאכל',
       oninput: e => { sheet.query = e.target.value; renderResults(); } });
-    const photoRow = !replacing && aiAvailable() ? h('div', { class: 'ph-start' },
-      h('button', { class: 'btn primary', type: 'button', onclick: () => photoInput(true).click() }, icon('camera'), 'צילום מנה'),
-      h('button', { class: 'btn ghost small', type: 'button', onclick: () => photoInput(false).click() }, 'תמונה מהגלריה'),
-      h('span', { class: 'muted small' }, 'ChatGPT יזהה מה יש בצלחת ויעריך כמויות, ואתם מאשרים לפני ההוספה.')) : null;
+    const photoRow = !replacing && aiAvailable() ? mealStart() : null;
     body.replaceChildren(...[photoRow, h('div', { class: 'field' }, q), h('div', { id: 'results-box' }),
-      replacing ? h('div', { class: 'row' }, h('button', { class: 'btn ghost', type: 'button', onclick: () => { sheet.replaceIdx = null; sheet.query = ''; sheet.step = 'photo'; renderSheet(); } }, 'חזרה לתמונה'))
+      replacing ? h('div', { class: 'row' }, h('button', { class: 'btn ghost', type: 'button', onclick: () => { sheet.replaceIdx = null; sheet.query = ''; sheet.step = 'photo'; renderSheet(); } }, 'חזרה לרשימה'))
       : h('div', { class: 'row' },
         h('button', { class: 'btn add', type: 'button', onclick: () => { sheet.combo = { name: '', items: [], q: '', editId: null }; sheet.step = 'combo'; renderSheet(); } }, icon('plus'), 'הרכבת מנה מכמה מאכלים'),
         h('button', { class: 'btn ghost', onclick: () => { sheet.step = 'custom'; renderSheet(); } }, 'לא מצאת? הוספת מאכל משלך'))].filter(Boolean));
@@ -3351,7 +3410,7 @@ function renderResults() {
   const box = $('#results-box'); if (!box) return;
   if (state.foodsError) { box.replaceChildren(h('div', { class: 'notice bad' }, 'רשימת המאכלים לא נטענה. אפשר להוסיף מאכל משלך בינתיים.')); return; }
   const q = sheet.query.trim();
-  if (!q && sheet.photo && sheet.replaceIdx != null) { box.replaceChildren(h('p', { class: 'muted', style: 'margin:0' }, 'מקלידים שם של מאכל, ובוחרים אותו במקום מה שזוהה בתמונה.')); return; }
+  if (!q && sheet.photo && sheet.replaceIdx != null) { box.replaceChildren(h('p', { class: 'muted', style: 'margin:0' }, 'מקלידים שם של מאכל, ובוחרים אותו במקום מה שזוהה.')); return; }
   if (!q) {
     const rec = recentFoods();
     if (!rec.length) { box.replaceChildren(h('p', { class: 'muted', style: 'margin:0' }, 'מקלידים שם של מאכל. יש כאן כ-320 מאכלים ישראליים נפוצים עם מנה טיפוסית, ועוד כ-4,500 מאכלים ממאגר צמרת.')); return; }
