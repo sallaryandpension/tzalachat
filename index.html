@@ -249,6 +249,20 @@ main.wrap:focus { outline: none; }
 .entry-row { display: flex; align-items: center; gap: 4px; }
 .entry-row .entry { flex: 1; min-width: 0; }
 .entry-actions { display: flex; gap: 2px; flex: none; }
+/* Protein for the calories, against the ratio of the person's targets: colour, and a full / half / empty dot for those who don't see the colour */
+.pr { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; margin-inline-end: 5px; flex: none; }
+.pr.hi { border-color: var(--good); background: var(--good); }
+.pr.mid { border-color: var(--warn); background: linear-gradient(to top, var(--warn) 50%, transparent 50%); }
+.pr.lo { border-color: var(--bad); background: transparent; }
+.entry-row.rr { position: relative; }
+.entry-row.rr::before { content: ""; position: absolute; inset-inline-start: 0; inset-block: 9px; width: 4px; border-radius: 2px; background: transparent; }
+.entry-row.rr.hi::before { background: var(--good); }
+.entry-row.rr.mid::before { background: var(--warn); }
+.entry-row.rr.lo::before { background: var(--bad); }
+.entry-row.rr .entry { padding-inline-start: 14px; }
+.ratio-key { display: grid; gap: 4px; font-size: var(--fs-s); color: var(--ink-2); padding: 0 4px; }
+.ratio-key ul { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; }
+.hero-ratio { font-size: var(--fs-s); --good: #7be07b; --warn: #ffd166; --bad: #ff9d9d; }
 .empty-meal { color: var(--muted); font-size: var(--fs-s); padding: 8px 0 0; }
 
 /* Stat tiles */
@@ -260,7 +274,7 @@ main.wrap:focus { outline: none; }
 
 /* Charts */
 .chart { position: relative; }
-.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; direction: ltr; }
 .chart text { fill: var(--muted); font-family: var(--f-body); font-size: 12px; }
 .chart .grid { stroke: var(--grid); stroke-width: 1; }
 .chart .base { stroke: var(--axis); stroke-width: 1; }
@@ -827,6 +841,21 @@ function totals(entries) {
 }
 const entryKcal = e => (e.v[0] || 0) * e.g / 100;
 const entryProt = e => (e.v[1] || 0) * e.g / 100;
+/* Colours by protein for the calories: grams of protein per 100 kcal, against the same ratio in the person's own targets
+   (protein target / calorie target). At that ratio or above: hi; from 60% of it: mid; below: lo. Next to no calories: no colour. */
+const ratioGoal = () => { const p = state.profile; return p && p.kcalTarget > 0 && p.proteinTarget > 0 ? p.proteinTarget / p.kcalTarget * 100 : 0; };
+const RATIO_TEXT = { hi: 'חלבון גבוה ביחס לקלוריות', mid: 'חלבון בינוני ביחס לקלוריות', lo: 'חלבון נמוך ביחס לקלוריות' };
+function protRatio(kcal, prot) {
+  const goal = ratioGoal(); if (!goal || !(kcal >= 15)) return null;
+  const d = (prot || 0) / kcal * 100;
+  return { d, lvl: d >= goal * .98 ? 'hi' : d >= goal * .6 ? 'mid' : 'lo' };
+}
+const ratioDot = r => (r ? h('span', { class: 'pr ' + r.lvl, role: 'img', 'aria-label': RATIO_TEXT[r.lvl], title: RATIO_TEXT[r.lvl] }) : null);
+function ratioKey() {
+  return h('div', { class: 'ratio-key' }, h('span', null, h('b', null, 'הצבעים: '), `חלבון ביחס לקלוריות, לפי היעדים שלך (${f1(ratioGoal())} ${GR} חלבון לכל 100 ${KC}).`),
+    h('ul', null, [['hi', 'ביחס הזה או יותר'], ['mid', 'קצת פחות'], ['lo', 'הרבה פחות']].map(([l, t]) => h('li', null, h('span', { class: 'pr ' + l, 'aria-hidden': 'true' }), t))),
+    h('span', { class: 'muted small' }, 'אדום לא אומר שהמאכל לא בריא, רק שיש בו מעט חלבון. גם ירקות, פירות ושמן זית ייצאו אדומים.'));
+}
 
 function calc(p) {
   const bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === 'm' ? 5 : -161);
@@ -1382,25 +1411,27 @@ function renderToday() {
       miniMeter('שומן רווי', t.sf, p.kcalTarget * REC.satPct / 100 / 9, GR, 'cap'),
       miniMeter('סוכרים', t.su, null, GR, 'info')) : null,
     ins.length ? insightList(ins) : null));
+  if (ratioGoal() && day.entries.some(e => protRatio(entryKcal(e), 0))) out.push(ratioKey());
 
   // meals
   const yest = getDay(addDays(date, -1));
   for (const m of MEALS) {
     const list = day.entries.filter(e => e.meal === m.id);
-    const mk = list.reduce((s, e) => s + entryKcal(e), 0);
+    const mk = list.reduce((s, e) => s + entryKcal(e), 0), mr = protRatio(mk, list.reduce((s, e) => s + entryProt(e), 0));
     const yList = yest.entries.filter(e => e.meal === m.id);
     const hid = 'meal-' + m.id;
     const card = h('section', { class: 'card', 'aria-labelledby': hid },
       h('div', { class: 'meal-head' },
         h('span', { class: 'meal-ic' }, icon(m.id)),
         h('div', { class: 'ttl' }, h('h3', { id: hid }, m.name),
-          h('span', { class: 'tot num' }, list.length ? f0(mk) + ' ' + KC + ' · ' + (list.length === 1 ? 'פריט אחד' : list.length + ' פריטים') : 'ריק')),
+          h('span', { class: 'tot num' }, list.length ? f0(mk) + ' ' + KC + ' · ' + (list.length === 1 ? 'פריט אחד' : list.length + ' פריטים') : 'ריק'),
+          mr ? h('span', { class: 'tot num' }, ratioDot(mr), `${f1(mr.d)} ${GR} חלבון ל-100 ${KC}`) : null),
         state.readonly ? null : h('button', { class: 'btn add', type: 'button', 'data-k': 'add-' + m.id, 'aria-label': 'הוספה ל' + m.name, onclick: () => openAdd(m.id) }, icon('plus'), 'הוספה')));
     if (list.length) {
-      card.append(h('ul', { class: 'entries' }, list.map(e => h('li', { class: 'entry-row' },
-        h('button', { class: 'entry', type: 'button', 'data-k': 'e-' + e.id, onclick: () => openEdit(e.id), 'aria-label': `עריכת ${e.name}, ${amountText(e)}, ${f0(entryKcal(e))} ${KC}` },
+      card.append(h('ul', { class: 'entries' }, list.map(e => [e, protRatio(entryKcal(e), entryProt(e))]).map(([e, r]) => h('li', { class: 'entry-row rr' + (r ? ' ' + r.lvl : '') },
+        h('button', { class: 'entry', type: 'button', 'data-k': 'e-' + e.id, onclick: () => openEdit(e.id), 'aria-label': `עריכת ${e.name}, ${amountText(e)}, ${f0(entryKcal(e))} ${KC}` + (r ? ', ' + RATIO_TEXT[r.lvl] : '') },
           h('span', { class: 'n' }, e.name), h('span', { class: 'a' }, amountText(e), e.memo ? h('span', { class: 'memo-t' }, ' · ✎ ' + e.memo) : null),
-          h('span', { class: 'k num' }, f0(entryKcal(e)) + ' ' + KC, h('small', null, f1(entryProt(e)) + ' ' + GR + ' חלבון'))),
+          h('span', { class: 'k num' }, f0(entryKcal(e)) + ' ' + KC, h('small', null, ratioDot(r), f1(entryProt(e)) + ' ' + GR + ' חלבון'))),
         state.readonly ? null : h('div', { class: 'entry-actions' },
           h('button', { class: 'icon-btn sm', type: 'button', title: 'עריכה', 'aria-label': 'עריכת ' + e.name, onclick: () => openEdit(e.id) }, icon('edit')),
           h('button', { class: 'icon-btn sm del', type: 'button', title: 'הסרה', 'aria-label': 'הסרת ' + e.name, onclick: () => removeEntry(date, e.id) }, icon('trash')))))));
@@ -1443,7 +1474,7 @@ function todayHero(p, t, date, isToday) {
     s('text', { x: 74, y: 80, 'text-anchor': 'middle', class: 'r-big num', style: over ? 'fill:var(--hero-over)' : null }, f0(Math.abs(left))),
     s('text', { x: 74, y: 102, 'text-anchor': 'middle', class: 'r-lbl' }, over ? KC + ' מעל היעד' : KC + ' נשארו'));
 
-  const protPct = clamp(t.p / p.proteinTarget * 100, 0, 100), protMet = t.p >= p.proteinTarget;
+  const protPct = clamp(t.p / p.proteinTarget * 100, 0, 100), protMet = t.p >= p.proteinTarget, ratio = protRatio(t.k, t.p);
   const pe = t.p * 4, ce = t.c * 4, fe = t.f * 9, en = pe + ce + fe;
   const pct = x => Math.round(x / (en || 1) * 100);
   const stat = (label, v) => h('div', { class: 'hs-row' }, h('span', { class: 'lbl' }, label), h('b', { class: 'num' }, f0(v), ' ', h('small', null, KC)));
@@ -1458,7 +1489,8 @@ function todayHero(p, t, date, isToday) {
         h('span', { class: 'num' }, h('b', null, f0(t.p)), ' / ' + f0(p.proteinTarget) + ' ' + GR,
           protMet ? h('span', { class: 'chip good', style: 'margin-inline-start:8px' }, '✓ הושג') : null)),
       h('div', { class: 'hero-bar', role: 'img', 'aria-label': `חלבון: ${f0(t.p)} מתוך ${f0(p.proteinTarget)} גרם` },
-        h('span', { style: 'width:' + protPct + '%' }))),
+        h('span', { style: 'width:' + protPct + '%' })),
+      ratio ? h('div', { class: 'hero-ratio num' }, ratioDot(ratio), `${f1(ratio.d)} ${GR} חלבון ל-100 ${KC}`, h('span', { class: 'lbl' }, ` · לפי היעדים שלך: ${f1(ratioGoal())}`)) : null),
     en > 0 ? h('div', { class: 'hero-macros', role: 'list', 'aria-label': 'חלוקת האנרגיה' },
       [['חלבון', t.p, pe, 'var(--protein)'], ['פחמימות', t.c, ce, 'var(--carb)'], ['שומן', t.f, fe, 'var(--fat)']].map(([l, g, e, c]) =>
         h('span', { class: 'mpill num', role: 'listitem' }, h('span', { class: 'mp-n' }, h('i', { style: 'background:' + c, 'aria-hidden': 'true' }), l),
@@ -1537,15 +1569,15 @@ function renderHome() {
     h('span', { class: 'tile-t' }, o.title), h('span', { class: 'tile-big num' }, o.big), o.sub ? h('span', { class: 'tile-sub num' }, o.sub) : null,
     o.bar != null ? h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${clamp(o.bar, 0, 100)}%;${o.barColor ? 'background:' + o.barColor : ''}` })) : null);
   const kcalPct = t.k / p.kcalTarget * 100;
-  const lastGym = ws && ws[0];
+  const lastGym = ws && ws[0], curGym = state.mode === 'cloud' ? myGym().cur : null;
   return [
     h('header', { class: 'home-head' }, h('h1', null, name ? `${hello}, ${name}` : hello), h('p', { class: 'muted', style: 'margin:0' }, dfLong.format(parseYmd(date)))),
     h('nav', { class: 'hub', 'aria-label': 'אזורי האפליקציה' },
       tile({ href: '#today', icon: 'food', title: 'תזונה', big: `${f0(t.k)} / ${f0(p.kcalTarget)} ${KC}`, sub: `חלבון ${f0(t.p)} / ${f0(p.proteinTarget)} ${GR}`, bar: kcalPct, barColor: kcalPct > 100 ? 'var(--bad)' : null,
         label: `תזונה: ${f0(t.k)} מתוך ${f0(p.kcalTarget)} קלוריות היום` }),
       tile({ href: gymHref(), ext: state.mode === 'db', icon: 'gym', title: 'חדר כושר', color: 'var(--protein)',
-        big: lastGym ? relDay(dkeyOf(lastGym.start)) : ws ? 'עוד אין אימונים' : 'יומן כושר',
-        sub: ws ? (wk.length ? `${wk.length} אימונים השבוע · ${tons(wk.reduce((a, w) => a + gymVol(w), 0))}` : 'לחיצה פותחת את יומן הכושר') : state.mode === 'db' ? 'נפתח בלשונית חדשה' : 'יומן אימונים, תוכניות והתקדמות',
+        big: curGym ? 'אימון פעיל' : lastGym ? relDay(dkeyOf(lastGym.start)) : ws ? 'עוד אין אימונים' : 'יומן כושר',
+        sub: curGym ? `${curGym.items.length} תרגילים · חזרה לאימון` : ws ? (wk.length ? `${wk.length} אימונים השבוע · ${tons(wk.reduce((a, w) => a + gymVol(w), 0))}` : 'לחיצה פותחת את יומן הכושר') : state.mode === 'db' ? 'נפתח בלשונית חדשה' : 'יומן אימונים, תוכניות והתקדמות',
         label: 'חדר כושר' + (lastGym ? ', אימון אחרון ' + relDay(dkeyOf(lastGym.start)) : '') }),
       tile({ href: '#cardio', icon: 'run', title: 'אירובי', color: 'var(--steps)', big: steps ? `${f0(steps)} צעדים` : 'לא נרשמו צעדים',
         sub: cmin ? `${f0(cmin)} דק׳ אירובי היום` : 'צעדים, ריצה, אופניים ועוד', bar: steps ? steps / (p.stepGoal || 8000) * 100 : null, barColor: 'var(--steps)',
@@ -1564,16 +1596,19 @@ function liveBeep() {   // vibration only (no sound, by request), as chosen in t
   try { if (navigator.vibrate) navigator.vibrate(liveVib()); } catch (e) { /* ignore */ }
 }
 // The rest-end notification comes only from the gym log's push (one alert per rest, by one path).
-// Opening צלחת closes it, like opening the gym log does.
+// Opening צלחת closes every notification of the app, like opening the gym log does (data.keep: a test alert, left for a moment).
 async function clearRestNotes() {
   try {
     if (!navigator.serviceWorker) return;
     for (const reg of await navigator.serviceWorker.getRegistrations())
-      for (const n of await reg.getNotifications()) if ((n.tag || '').startsWith('rest-timer')) n.close();
+      for (const n of await reg.getNotifications()) if (!(n.data && n.data.keep > Date.now())) n.close();
   } catch (e) { /* none */ }
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') clearRestNotes(); });
-clearRestNotes();
+// Again after a moment: an alert that was already on its way can land just after the app opened.
+function appOpened() { if (document.visibilityState === 'visible') for (const ms of [0, 1500, 5000]) setTimeout(clearRestNotes, ms); }
+document.addEventListener('visibilitychange', appOpened);
+window.addEventListener('pageshow', appOpened);
+appOpened();
 function updateLiveBar() {
   const el = $('#live'); if (!el) return;
   const g = state.pid ? myGym().cur : null, show = !!g && state.mode === 'cloud' && !!state.profile && !state.needLogin;
@@ -1991,9 +2026,11 @@ function buildReport(from, to) {
     if (cardio.length) b += '<p>אירובי: ' + cardio.map(c => esc(`${(CARDIO_BY[c.type] || CARDIO_BY.other)[1]} ${c.min} דק׳` + (c.km ? `, ${c.km} ק"מ` : '') + `, ${INTENSITY[c.int ?? 1]}, כ-${f0(cardioKcal(c, kg))} ${KC}` + (c.note ? ` (${c.note})` : ''))).join(' · ') + '</p>';
     for (const w of gw) {
       nGym++; gVol += gymVol(w);
-      b += `<div class="gym"><p><b>אימון כוח</b> ${time(w.start)}–${time(w.end)} (${Math.round((w.end - w.start) / 60000)} דק׳)` + (w.day ? ` · ${esc(w.day)}` : '') + ` · נפח ${f0(gymVol(w))} ק"ג</p>`;
+      b += `<div class="gym"><p><b>אימון כוח</b> ${time(w.start)}–${time(w.end)} (${Math.round((w.end - w.start) / 60000)} דק׳)` + (w.day ? ` · ${esc(w.day)}` : '') + ` · נפח ${f0(gymVol(w))} ק"ג` + (w.gym ? ` · ${esc(w.gym)}` : '') + '</p>';
       if (w.memo) b += `<p class="note">הערות לאימון: ${esc(w.memo)}</p>`;
-      b += '<ol>' + w.items.map(it => `<li><b>${esc(it.en || it.he)}</b>${it.en && it.he ? ' · ' + esc(it.he) : ''}: ` + it.sets.map(s => esc((s.w > 0 ? `${s.w}×${s.r}` : `${s.r} חזרות`) + (s.c > 0 ? ` (+${s.c})` : ''))).join(', ') + (it.memo ? `<br><span class="note">הערה: ${esc(it.memo)}</span>` : '') + '</li>').join('') + '</ol></div>';
+      // The exercises in the order they were done, with the time of the first and last set (workouts saved since December 2026).
+      const span = it => { const ts = it.sets.map(s => s.at).filter(Boolean); if (!ts.length) return ''; const x = time(Math.min(...ts)), y = time(Math.max(...ts)); return ` <span class="muted" dir="ltr">${x === y ? x : x + '–' + y}</span>`; };
+      b += '<ol>' + w.items.map(it => `<li><b>${esc(it.en || it.he)}</b>${it.en && it.he ? ' · ' + esc(it.he) : ''}${span(it)}: ` + it.sets.map(s => esc((s.w > 0 ? `${s.w}×${s.r}` : `${s.r} חזרות`) + (s.c > 0 ? ` (+${s.c})` : ''))).join(', ') + (it.memo ? `<br><span class="note">הערה: ${esc(it.memo)}</span>` : '') + '</li>').join('') + '</ol></div>';
     }
     if (day && day.note) b += `<p class="note">הערות ליום: ${esc(day.note)}</p>`;
     dayBlocks.push(b + '</section>');
@@ -2485,7 +2522,7 @@ function renderPeriod(kind) {
   out.push(h('section', { class: 'card stack' }, h('h3', null, 'המאכלים שתרמו הכי הרבה קלוריות'),
     h('div', { class: 'table-wrap' }, h('table', null,
       h('thead', null, h('tr', null, h('th', null, 'מאכל'), h('th', { class: 'n' }, 'פעמים'), h('th', { class: 'n' }, KC), h('th', { class: 'n' }, 'מהסך'))),
-      h('tbody', null, topK.map(f => h('tr', null, h('td', { style: 'white-space:normal' }, f.name), h('td', { class: 'n' }, f.times), h('td', { class: 'n' }, f0(f.k)), h('td', { class: 'n' }, Math.round(f.k / (an.totalK || 1) * 100) + '%'))))))));
+      h('tbody', null, topK.map(f => h('tr', null, h('td', { style: 'white-space:normal' }, ratioDot(protRatio(f.k / f.times, f.p / f.times)), f.name), h('td', { class: 'n' }, f.times), h('td', { class: 'n' }, f0(f.k)), h('td', { class: 'n' }, Math.round(f.k / (an.totalK || 1) * 100) + '%'))))))));
   out.push(h('section', { class: 'card stack' }, h('h3', null, 'מקורות החלבון העיקריים'),
     h('div', { class: 'table-wrap' }, h('table', null,
       h('thead', null, h('tr', null, h('th', null, 'מאכל'), h('th', { class: 'n' }, 'פעמים'), h('th', { class: 'n' }, 'חלבון (' + GR + ')'))),
@@ -2755,7 +2792,7 @@ function renderWeight() {
     })))));
   return out;
 }
-/* Line chart of weight over time; the earliest weigh-in on the right (RTL). */
+/* Line chart of weight over time: the earliest weigh-in on the left and the latest on the right, so a falling weight goes down (by request). */
 function weightChart(list, fit) {
   const W = lastChartW = chartW(), H = W < 480 ? 210 : 230, padT = 18, padB = 28, padL = 14, padR = 50;
   const pts = list.map(w => ({ t: parseYmd(w.date).getTime(), kg: w.kg, date: w.date }));
@@ -2764,7 +2801,7 @@ function weightChart(list, fit) {
   const padK = Math.max(0.5, (hi - lo) * 0.15); lo -= padK; hi += padK;
   const step = niceStep((hi - lo) / 4); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
   const plotW = W - padL - padR;
-  const x = t => (span ? padL + plotW * (1 - (t - t0) / span) : padL + plotW / 2);
+  const x = t => (span ? padL + plotW * (t - t0) / span : padL + plotW / 2);
   const y = v => padT + (H - padT - padB) * (1 - (v - lo) / (hi - lo));
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `גרף משקל: מ-${f1(pts[0].kg)} ל-${f1(pts[pts.length - 1].kg)} קילוגרם` });
   for (let v = lo; v <= hi + 1e-9; v += step) {
@@ -2774,7 +2811,7 @@ function weightChart(list, fit) {
   const nx = span ? 4 : 0;
   for (let i = 0; i <= nx; i++) {
     const t = t0 + span * i / (nx || 1);
-    svg.append(s('text', { x: x(t), y: H - 8, 'text-anchor': i === 0 ? 'end' : i === nx ? 'start' : 'middle' }, dfShort.format(new Date(t))));
+    svg.append(s('text', { x: x(t), y: H - 8, 'text-anchor': !nx ? 'middle' : i === 0 ? 'start' : i === nx ? 'end' : 'middle' }, dfShort.format(new Date(t))));
   }
   const line = pts.map((q, i) => (i ? 'L' : 'M') + x(q.t).toFixed(1) + ',' + y(q.kg).toFixed(1)).join(' ');
   svg.append(s('path', { class: 'warea', d: line + ` L${x(t1).toFixed(1)},${y(lo).toFixed(1)} L${x(t0).toFixed(1)},${y(lo).toFixed(1)} Z` }));
@@ -2788,7 +2825,7 @@ function weightChart(list, fit) {
   // Label the latest weigh-in on the side away from the incoming line.
   const lp = pts[pts.length - 1], pp = pts[pts.length - 2];
   const below = pp && pp.kg > lp.kg;
-  svg.append(s('text', { class: 'wlast', x: x(lp.t) + 2, y: y(lp.kg) + (below ? 18 : -10), 'text-anchor': 'start' }, f1(lp.kg)));
+  svg.append(s('text', { class: 'wlast', x: x(lp.t) + 4, y: y(lp.kg) + (below ? 18 : -10), 'text-anchor': 'end' }, f1(lp.kg)));
   // Hover / tap: the nearest weigh-in
   const wrap = h('div', { class: 'chart' }), tip = h('div', { class: 'tip', hidden: true });
   let on = null;
@@ -3317,7 +3354,7 @@ function photoRow(it, i, upd, keepBoxes) {
   const nameEl = h('b', null, f0name), kc = h('span', { class: 'num muted small' }), off = h('span', { class: 'small', style: 'color:var(--warn-ink)' }, 'הקלוריות לא מסתדרות עם החלבון, הפחמימות והשומן. כדאי לבדוק.');
   const show = () => {
     const f = it.food; off.hidden = !f || !isOwn(f) || !valuesOff(f);
-    if (f) { const v = withMods(f, it.mods).v; kc.textContent = `${f0(v[0] * it.grams / 100)} ${KC} · ${f1(v[1] * it.grams / 100)} ${GR} חלבון`; }
+    if (f) { const v = withMods(f, it.mods).v, k = v[0] * it.grams / 100, pr = v[1] * it.grams / 100; kc.replaceChildren(...[ratioDot(protRatio(k, pr)), `${f0(k)} ${KC} · ${f1(pr)} ${GR} חלבון`].filter(Boolean)); }
   };
   const replace = label => h('button', { class: 'btn ghost small', type: 'button', 'data-k': 'ph-' + i, disabled: !!sheet.photo.fixing, onclick: () => { sheet.replaceIdx = i; sheet.query = it.ai; sheet.step = 'search'; renderSheet(); } }, label);
   const chk = h('input', { type: 'checkbox', checked: it.on, disabled: !it.food, 'data-k': 'ph-on-' + i, 'aria-label': 'להוסיף: ' + f0name,
@@ -3416,15 +3453,16 @@ function renderResults() {
     if (!rec.length) { box.replaceChildren(h('p', { class: 'muted', style: 'margin:0' }, 'מקלידים שם של מאכל. יש כאן כ-320 מאכלים ישראליים נפוצים עם מנה טיפוסית, ועוד כ-4,500 מאכלים ממאגר צמרת.')); return; }
     box.replaceChildren(h('div', { class: 'muted small' }, 'נרשמו לאחרונה · לחיצה מוסיפה באותה כמות'),
       h('ul', { class: 'results' }, rec.map(e => h('li', null, h('button', { class: 'res', onclick: () => quickAdd(e) },
-        h('span', { class: 'n' }, e.name), h('span', { class: 'd num' }, amountText(e) + ' · ' + f0(entryKcal(e)) + ' ' + KC))))));
+        h('span', { class: 'n' }, e.name), h('span', { class: 'd num' }, ratioDot(protRatio(entryKcal(e), entryProt(e))), amountText(e) + ' · ' + f0(entryKcal(e)) + ' ' + KC + ' · ' + f1(entryProt(e)) + ' ' + GR + ' חלבון'))))));
     return;
   }
   const res = searchFoods(q);
   const items = res.map(f => {
     const tag = f.src === 'custom' ? h('span', { class: 'tag mine' }, 'שלי') : f.src === 'tz' ? h('span', { class: 'tag' }, 'צמרת') : h('span', { class: 'tag' }, CAT[f.cat] || '');
     const opts = unitOptions(f), du = opts[defaultUnitIdx(opts, f.spoon)];
-    const d = du.kind !== 'gram' ? `${du.l} · ${f0(f.v[0] * du.g / 100)} ${KC}` : `${f0(f.v[0])} ${KC} ל-100 ${GR}`;
-    return h('li', null, h('button', { class: 'res', onclick: () => pickFood(f) }, h('span', { class: 'n' }, f.name), h('span', { class: 'd num' }, tag, d)));
+    const k = du.kind !== 'gram' ? du.g / 100 : 1, pr = (f.v[1] || 0) * k;
+    const d = (du.kind !== 'gram' ? `${du.l} · ${f0(f.v[0] * k)} ${KC}` : `${f0(f.v[0])} ${KC} ל-100 ${GR}`) + ` · ${f1(pr)} ${GR} חלבון`;
+    return h('li', null, h('button', { class: 'res', onclick: () => pickFood(f) }, h('span', { class: 'n' }, f.name), h('span', { class: 'd num' }, tag, ratioDot(protRatio(f.v[0] * k, pr)), d)));
   });
   const kids = [items.length ? h('ul', { class: 'results' }, items) : h('p', { class: 'muted', style: 'margin:0' }, `לא נמצא "${q}". נסו מילה אחרת, או הוסיפו מאכל משלכם.`)];
   if (!state.tzLoaded) kids.push(h('div', { class: 'muted small', style: 'padding-top:6px' }, 'טוען עוד מאכלים ממאגר צמרת…'));
