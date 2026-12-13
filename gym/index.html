@@ -213,6 +213,11 @@ body.nav-on .wrap { padding-bottom: 210px; }
 .rep-ex .line { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .rep-sets { display: flex; flex-wrap: wrap; gap: 6px; }
 .rep-sets span { background: var(--chip); border-radius: 8px; padding: 4px 10px; font-variant-numeric: tabular-nums; }
+.rep-sets time { color: var(--muted); font-size: .78rem; margin-right: 8px; }
+.memo.one { min-height: var(--tap); resize: none; }
+.places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.places .btn { justify-content: flex-start; min-height: 58px; gap: 10px; }
+.places .btn svg { width: 24px; height: 24px; color: var(--accent); flex: none; }
 .pills { display: flex; gap: 6px; flex-wrap: wrap; }
 .pill { border-radius: 999px; padding: 3px 10px; font-size: .8rem; font-weight: 700; white-space: nowrap; }
 .pill.up, .pill.good { background: var(--green-soft); color: var(--green); }
@@ -532,6 +537,10 @@ const ICON = {
   chevR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
   chevL: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>',
+  food: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16.5 3c-1.9 0-3 2.4-3 5.5 0 2.2 1.2 3.5 2.2 3.8V21M16.5 3v18"/></svg>',
+  run: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 5.5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0M7 21l3-5.5 3.5 2.5v4M6 11l3.5-3.5 4 1.2 2.2 3.3H19M10 8.5l-1.2 5 4.7 4.5"/></svg>',
+  grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>',
+  scale: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM8.5 11a3.5 3.5 0 0 1 7 0M12 11l1.6-1.9"/></svg>',
   plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2.5v3M16 2.5v3M8 11h8M8 15h5"/></svg>',
   chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg>',
   plate: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="16" cy="16" r="12.5"/><path d="M16 8.5a7.5 7.5 0 0 1 7.5 7.5H16z" fill="currentColor" stroke="none"/><circle cx="16" cy="16" r="7.5" stroke-width="1.6" opacity=".5"/></svg>',
@@ -698,6 +707,14 @@ function lastItem(key, before = Infinity) {
   for (const w of S.history) { if (w.start >= before) continue; const it = w.items.find(i => i.key === key); if (it) return { it, w }; }
   return null;
 }
+// The gym's name: typed once, then carried over from the last workout that had one.
+const lastGym = () => { const w = S.history.find(x => x.gym); return w ? { gym: w.gym } : {}; };
+function gymField(id) {
+  const names = [...new Set(S.history.map(w => w.gym).filter(Boolean))].slice(0, 12);
+  const inp = h('input', { id, class: 'memo one', type: 'text', list: names.length ? id + '-l' : null, maxlength: 60, autocomplete: 'off', value: S.current.gym || '', placeholder: 'למשל: הולמס פלייס רמת גן',
+    oninput: e => { const v = e.target.value.trim(); if (v) S.current.gym = v; else delete S.current.gym; saveCurrent(); } });
+  return h('div', { class: 'memo-field' }, h('label', { for: id }, 'חדר כושר'), inp, names.length ? h('datalist', { id: id + '-l' }, names.map(n => h('option', { value: n }))) : null);
+}
 function openLog() {
   if (S.current) { go('log'); keepAwake(); return; }
   if ((S.plan && S.plan.days.length) || S.history.length) return chooseStart();
@@ -705,7 +722,7 @@ function openLog() {
 }
 function startFromLast(prog) {
   const prev = S.history[0];
-  S.current = { start: Date.now(), items: prev ? prev.items.map(it => ({ uid: uid(), key: it.key, he: it.he, en: it.en, cat: it.cat, tsec: it.tsec || 0, sets: it.sets.map(s => ({ w: fmtN(s.w), r: fmtN(s.r) })) })) : [] };
+  S.current = { start: Date.now(), ...lastGym(), items: prev ? prev.items.map(it => ({ uid: uid(), key: it.key, he: it.he, en: it.en, cat: it.cat, tsec: it.tsec || 0, sets: it.sets.map(s => ({ w: fmtN(s.w), r: fmtN(s.r) })) })) : [] };
   if (prog) { S.current.prog = true; S.current.items.forEach(it => { if (!musclesFor(it).kind) applySuggestion(it, null); }); }
   saveCurrent(true); go('log'); keepAwake();
 }
@@ -725,16 +742,19 @@ function addSet(item) {
   const n = item.sets.length, last = lastItem(item.key, S.current.start);
   let base = (last && last.it.sets[n]) ? { w: fmtN(last.it.sets[n].w), r: fmtN(last.it.sets[n].r) } : { ...(item.sets[n - 1] || { w: '', r: '' }) };
   if (S.current.prog) { const p = item.sets[n - 1] || { tw: 0, tr: 8 }; base = { w: p.tw > 0 ? fmtN(p.tw) : (p.w || ''), r: String(p.tr || num(p.r) || 8), tw: p.tw || num(p.w) || 0, tr: p.tr || num(p.r) || 8 }; }
-  for (const k of ['sw', 'done', 'c', 'e', 'ot', 'ow']) delete base[k];
+  for (const k of ['sw', 'done', 'c', 'e', 'ot', 'ow', 'at', 'et']) delete base[k];
   item.sets.push(base); saveCurrent(); render();
   requestAnimationFrame(() => { const el = document.getElementById(`w-${item.uid}-${n}`); if (el) el.focus(); });
 }
 function finishWorkout() {
   const prog = !!S.current.prog;
+  // Each set keeps the time it was marked done (or last typed in), and the exercises are saved in the order they were done.
+  // Exercises without any time stay last, in the order of the log.
   const items = S.current.items.map(it => ({ key: it.key, he: it.he, en: it.en, cat: it.cat, tsec: it.tsec || 0, ...(it.memo ? { memo: it.memo } : {}),
-    sets: it.sets.filter(s => !prog || s.done || s.e).map(s => { const o = { w: num(s.w), r: num(s.r) }; if (prog && s.ot) { o.ot = s.ot; o.ow = s.ow || 0; } if (s.c > 0) o.c = s.c; const sec = Math.round(swMs(s) / 1000); if (sec > 0) o.sec = sec; return o; })
+    sets: it.sets.filter(s => !prog || s.done || s.e).map(s => { const o = { w: num(s.w), r: num(s.r) }; if (prog && s.ot) { o.ot = s.ot; o.ow = s.ow || 0; } if (s.c > 0) o.c = s.c; const sec = Math.round(swMs(s) / 1000); if (sec > 0) o.sec = sec; if (s.at || s.et) o.at = s.at || s.et; return o; })
       .filter(s => (s.r > 0) || (s.w > 0)).map(s => ({ ...s, w: s.w > 0 ? s.w : 0, r: s.r > 0 ? s.r : 0 })) }))
-    .filter(it => it.sets.length);
+    .filter(it => it.sets.length)
+    .sort((a, b) => { const x = firstAt(a), y = firstAt(b); return x === y ? 0 : x - y; });
   if (!items.length) {
     dialog('אין מה לשמור עדיין', [h('p', { style: 'margin:0' }, 'לא מילאת משקל או חזרות באף סט. מלא לפחות סט אחד, או בטל את האימון.')], [{ label: 'הבנתי', cls: 'primary', fn: closeModal }]);
     return;
@@ -742,6 +762,7 @@ function finishWorkout() {
   const w = { start: S.current.start, end: Date.now(), items };
   if (prog) w.prog = true;
   if (S.current.memo) w.memo = S.current.memo;
+  if (S.current.gym) w.gym = S.current.gym;
   const day = S.current.day;
   if (day) { w.day = day.name; if (S.plan && S.plan.days.length) { S.plan.next = (day.idx + 1) % S.plan.days.length; savePlan(true); } }
   S.history = [w, ...S.history.filter(x => x.start !== w.start)].sort((a, b) => b.start - a.start);
@@ -755,23 +776,30 @@ function cancelWorkout() {
   stopTimer(); releaseWake(); closeModal(); go('home'); toast('האימון בוטל');
 }
 function stats(w) { let sets = 0, reps = 0, vol = 0; for (const it of w.items) for (const s of it.sets) { sets++; reps += s.r; vol += s.w * s.r; } return { ex: w.items.length, sets, reps, vol: Math.round(vol) }; }
-function best(sets) { return sets.reduce((b, s) => (!b || s.w > b.w || (s.w === b.w && s.r > b.r)) ? s : b, null); }
+// The strongest set against last time's, weight and repetitions together: more weight with fewer repetitions is not a step back.
 function compare(it, w) {
   const prev = lastItem(it.key, w.start);
   if (!prev) return { kind: 'new', text: 'פעם ראשונה' };
-  const b = best(it.sets), pb = best(prev.it.sets);
-  if (b.w > pb.w) return { kind: 'up', text: `+${fmtN(b.w - pb.w)} ק״ג` };
-  if (b.w < pb.w) return { kind: 'down', text: `−${fmtN(pb.w - b.w)} ק״ג` };
-  if (b.r > pb.r) return { kind: 'up', text: `+${b.r - pb.r} חזרות` };
-  if (b.r < pb.r) return { kind: 'down', text: `−${pb.r - b.r} חזרות` };
-  return { kind: 'same', text: 'כמו בפעם הקודמת' };
+  const add = bodyAdd(it, [...it.sets, ...prev.it.sets].map(s => s.w)), b = strongest(it, it.sets, add), pb = strongest(it, prev.it.sets, add);
+  const dw = b.w - pb.w, dr = b.r - pb.r, sign = x => (x > 0 ? '+' : '−');
+  const text = [dw ? `${sign(dw)}${fmtN(Math.abs(dw))} ק״ג` : '', dr ? `${sign(dr)}${fmtN(Math.abs(dr))} ${isTimed(it) ? 'שניות' : 'חזרות'}` : ''].filter(Boolean).join(', ');
+  if (!text) return { kind: 'same', text: 'כמו בפעם הקודמת' };
+  const dl = loadOf(it, b.w, add) - loadOf(it, pb.w, add), k = power(it, b, add) / (power(it, pb, add) || 1);
+  return { text, kind: dl >= 0 && dr >= 0 ? 'up' : dl <= 0 && dr <= 0 ? 'down' : k > 1.005 ? 'up' : dl > 0 || k >= .965 ? 'same' : 'down' };
+}
+// When an exercise was done: from its first set to its last (workouts saved before times were kept have none).
+const firstAt = it => Math.min(...it.sets.map(s => s.at || Infinity));
+function timeSpan(it) {
+  const t = it.sets.map(s => s.at).filter(Boolean); if (!t.length) return '';
+  const a = timeFmt.format(Math.min(...t)), b = timeFmt.format(Math.max(...t)); return a === b ? a : `${a}–${b}`;
 }
 const setText = s => (s.w > 0 ? `${fmtN(s.w)} ק״ג × ${fmtN(s.r)}` : `${fmtN(s.r)} חזרות`) + (s.c > 0 ? ` (+${s.c} השלמה)` : '') + (s.sec > 0 ? ` · ⏱ ${clock(s.sec * 1000)}` : '');
 function reportText(w) {
   const st = stats(w), lines = [`אימון – ${dayFmt.format(w.start)}`, `${timeFmt.format(w.start)}–${timeFmt.format(w.end)} (${minutes(w.end - w.start)})`,
     `${st.ex} תרגילים · ${st.sets} סטים · ${st.reps} חזרות · נפח ${st.vol.toLocaleString('he-IL')} ק״ג`, ''];
   if (w.memo) lines.push('הערות לאימון: ' + w.memo, '');
-  w.items.forEach((it, n) => { lines.push(`${n + 1}. ` + exName(it) + (it.en && it.he ? ` (${it.he})` : '')); if (it.memo) lines.push('  הערה: ' + it.memo); it.sets.forEach((s, i) => lines.push(`  סט ${i + 1}: ${s.w > 0 ? fmtN(s.w) + ' ק״ג, ' : ''}${fmtN(s.r)} חזרות${s.sec > 0 ? ', זמן ' + clock(s.sec * 1000) : ''}`)); });
+  w.items.forEach((it, n) => { lines.push(`${n + 1}. ` + exName(it) + (it.en && it.he ? ` (${it.he})` : '')); const t = timeSpan(it); if (t) lines.push('  שעה: ' + t); if (it.memo) lines.push('  הערה: ' + it.memo); it.sets.forEach((s, i) => lines.push(`  סט ${i + 1}${s.at ? ` (${timeFmt.format(s.at)})` : ''}: ${s.w > 0 ? fmtN(s.w) + ' ק״ג, ' : ''}${fmtN(s.r)} חזרות${s.sec > 0 ? ', זמן ' + clock(s.sec * 1000) : ''}`)); });
+  if (w.gym) lines.push('', 'חדר כושר: ' + w.gym);
   return lines.join('\n');
 }
 
@@ -837,7 +865,8 @@ function wavURL(gen, sec, rate = 8000) {
 }
 function bgAudio(on) {
   try {
-    if (!on) { if (BG.el && BG.el.loop) BG.el.pause(); return; }
+    // Let go of the sound completely, so the phone's media notification ("playing / paused") goes away too.
+    if (!on) { if (BG.el && BG.el.src) { BG.el.pause(); BG.el.removeAttribute('src'); BG.el.load(); } if ('mediaSession' in navigator) navigator.mediaSession.metadata = null; return; }
     if (!BG.el) {
       BG.el = new Audio(); BG.el.preload = 'auto';
       BG.quiet = wavURL(() => (Math.random() - .5) * .0008, 2);   // about -70 dB: inaudible, but counts as playing
@@ -864,16 +893,18 @@ function askNotify() {
   } catch (e) { /* not available */ }
 }
 // Sent at every rest end, also while the app is on screen. Resolves to 'ok' or the reason it could not show.
-async function notifyRestDone(label, title = 'זמן המנוחה נגמר') {
+async function notifyRestDone(label, title) {
+  const keep = title ? Date.now() + 12000 : 0;   // a test: leave it on screen for a moment, although the app is open
+  title = title || 'זמן המנוחה נגמר';
   try {
     if (!('Notification' in window)) return 'no-support';
     if (Notification.permission !== 'granted') return Notification.permission;   // 'default' (never asked) or 'denied'
     // A new notification each time (its own tag), with the previous one closed first: Android alerts reliably for a new one.
-    await clearRestNotes();
+    await clearRestNotes(true);
     const opts = { body: label ? 'אפשר להתחיל את הסט הבא: ' + label : 'אפשר להתחיל את הסט הבא', tag: REST_TAG + '-' + Date.now(),
       vibrate: vibPattern(), icon: 'icon-192.png', badge: 'icon-192.png', lang: 'he', dir: 'rtl', requireInteraction: false };
     // Android only shows notifications through the service worker; desktop can also use the page's own constructor.
-    opts.data = { at: Date.now() };
+    opts.data = { at: Date.now(), keep };
     const reg = navigator.serviceWorker ? (await navigator.serviceWorker.getRegistration()) : null;
     if (reg) {
       await reg.showNotification(title, opts); return 'ok';
@@ -886,15 +917,18 @@ async function notifyRestDone(label, title = 'זמן המנוחה נגמר') {
    - the app is on screen: it vibrates by itself, no notification (the push service skips it too);
    - the app is in the background: the push service's notification (the page only steps in when the push is off);
    - the page woke up late (the rest ended while it slept): nothing more, the push already alerted.
-   Opening the app (here or in צלחת) closes the rest notification. */
+   Opening the app (here or in צלחת) closes every notification of the app, whatever put it there. */
 const REST_TAG = 'rest-timer';
-async function restNotes() {
-  const out = [];
-  try { for (const r of (navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : [])) for (const n of await r.getNotifications()) if ((n.tag || '').startsWith(REST_TAG)) out.push(n); } catch (e) { /* none */ }
-  return out;
+async function clearRestNotes(all) {
+  try {
+    for (const r of (navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : []))
+      for (const n of await r.getNotifications()) if (all || !(n.data && n.data.keep > Date.now())) n.close();
+  } catch (e) { /* none */ }
 }
-async function clearRestNotes() { (await restNotes()).forEach(n => { try { n.close(); } catch (e) { /* gone */ } }); }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') clearRestNotes(); });
+// Again after a moment: an alert that was already on its way can land just after the app opened.
+function appOpened() { if (document.visibilityState === 'visible') for (const ms of [0, 1500, 5000]) setTimeout(clearRestNotes, ms); }
+document.addEventListener('visibilitychange', appOpened);
+window.addEventListener('pageshow', appOpened);
 async function restEnded(label, lateMs) {
   const perm = 'Notification' in window ? Notification.permission : 'no-support', why = perm === 'granted' ? 'ok' : perm;
   if (lateMs > 5000) { restLog('המנוחה נגמרה כשהאפליקציה ישנה: בלי התראה נוספת'); return why; }
@@ -1022,7 +1056,7 @@ function notifyPanel() {
   return h('div', { class: 'nt-row' }, out, h('button', { class: 'btn', type: 'button', onclick: test }, st === 'granted' ? 'בדיקת התראה' : 'אישור ובדיקת התראה'), closed, vib, logBox,
     h('span', { class: 'small', style: 'opacity:.6' }, 'גרסה ' + APP_VER));   // tells which version the phone is running
 }
-const APP_VER = '2026-12-05a';   // bump with each site upload
+const APP_VER = '2026-12-13a';   // bump with each site upload
 // Wake up exactly when the rest ends, not on the next 250 ms tick (background pages tick rarely).
 let endTO = null;
 function scheduleEnd() {
@@ -1125,12 +1159,21 @@ function drawNav() {
   const item = (id, label, ic, fn, cls) => h('button', { type: 'button', class: cls || null, 'aria-current': cur === id ? 'page' : null, onclick: fn }, icon(ic), h('span', null, label));
   const items = [];
   // On the website the gym log lives inside the צלחת app: a way back to its entry screen.
-  if (mode === 'cloud') items.push(item('plate', 'צלחת', 'plate', () => { if (S.current) saveCurrent(true); location.href = '../#home'; }));
+  if (mode === 'cloud') items.push(item('plate', 'צלחת', 'plate', openPlaces));
   items.push(item('home', 'כושר', 'home', () => go('home')));
   if (S.current) items.push(item('live', 'אימון פעיל', 'lift', () => { go('log'); keepAwake(); }, 'live'));
   items.push(item('plan', 'תוכנית', 'plan', () => { S.planChoosing = !S.plan; if (!S.plan) S.planTab = S.history.length >= 2 ? 'like' : 'pref'; go('plan'); }));
   items.push(item('stats', 'ניתוח', 'chart', () => go('stats')));
   nav.replaceChildren(h('div', { class: 'in' }, items));
+}
+// The areas of צלחת, straight from here, also in the middle of a workout (it stays open, with its rest).
+const PLACES = [['today', 'תזונה', 'food'], ['cardio', 'אירובי', 'run'], ['overview', 'תמונה כללית', 'grid'], ['weight', 'משקל', 'scale'], ['week', 'סיכום השבוע', 'chart'], ['home', 'מסך הבית', 'home']];
+function openPlaces() {
+  openSheet(h('div', { class: 'sheet dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'מעבר בצלחת' },
+    h('div', { class: 'sh-body' }, h('h2', null, 'לאן עוברים בצלחת?'),
+      S.current ? h('p', { class: 'muted small', style: 'margin:0' }, 'האימון נשאר פתוח והמנוחה ממשיכה לרוץ. חוזרים אליו מהפס שמופיע בתחתית המסך בצלחת.') : null,
+      h('div', { class: 'places' }, PLACES.map(([v, name, ic]) => h('button', { type: 'button', class: 'btn', onclick: () => { if (S.current) saveCurrent(true); location.href = '../#' + v; } }, icon(ic), h('span', null, name)))),
+      h('button', { class: 'btn ghost', type: 'button', onclick: closeModal }, 'ביטול'))), '.places .btn');
 }
 function chooseWho() {
   dialog('של מי היומן?', h('div', { class: 'who-list' }, WHO.people.map(p => h('button', { type: 'button', class: 'btn' + (p.id === WHO.pid ? ' primary' : ''), 'aria-pressed': String(p.id === WHO.pid), onclick: () => switchWho(p.id) }, h('bdi', null, p.name)))),
@@ -1283,11 +1326,12 @@ function renderLog() {
   if (!cur.items.length) out.push(h('div', { class: 'empty' }, h('h3', null, 'היומן ריק'), h('p', null, 'הוסף את התרגיל הראשון באימון.')));
   cur.items.forEach((it, idx) => out.push(renderExercise(it, idx)));
   out.push(h('button', { class: 'btn big add-ex', type: 'button', onclick: () => openPicker() }, icon('plus'), 'הוסף תרגיל'));
-  out.push(h('section', { class: 'card' }, memoField('memo-workout', 'הערות לאימון', cur.memo, v => { cur.memo = v; saveCurrent(); }, 'איך הרגשת, שינה, כאבים, באיזה חדר כושר…')));
+  out.push(h('section', { class: 'card' }, gymField('gym-name'), memoField('memo-workout', 'הערות לאימון', cur.memo, v => { cur.memo = v; saveCurrent(); }, 'איך הרגשת, שינה, כאבים…')));
   out.push(h('button', { class: 'btn ghost', type: 'button', style: 'align-self:center', onclick: () => dialog('לבטל את האימון?', [h('p', { style: 'margin:0' }, 'מה שרשמת באימון הזה לא יישמר. אימונים קודמים לא ייפגעו.')],
     [{ label: 'בטל אימון', cls: 'danger', fn: cancelWorkout }, { label: 'חזרה ליומן', fn: closeModal }]) }, 'בטל אימון'));
   return out;
 }
+const DEF_REST = '2:30';   // the custom rest when nothing was typed
 function renderExercise(it, idx) {
   const last = lastItem(it.key, S.current.start);
   const removeEx = () => {
@@ -1314,15 +1358,15 @@ function renderExercise(it, idx) {
         custom ? 'זמן אחר · ' + secLabel(cur) : 'זמן אחר'));
     card.append(chips, notifyPanel());
     if (S.customOpen === it.uid) {
-      const inp = h('input', { id: 'ct-' + it.uid, type: 'text', inputmode: 'decimal', dir: 'ltr', value: custom ? secLabel(cur).replace(' שנ׳', '') : '', placeholder: '2:30', 'aria-describedby': 'cth-' + it.uid, autocomplete: 'off' });
+      const inp = h('input', { id: 'ct-' + it.uid, type: 'text', inputmode: 'decimal', dir: 'ltr', value: custom ? secLabel(cur).replace(' שנ׳', '') : '', placeholder: DEF_REST, 'aria-describedby': 'cth-' + it.uid, autocomplete: 'off', enterkeyhint: 'go' });
       const err = h('span', { class: 'ct-err', role: 'alert' });
       const form = h('form', { class: 'ct-form', novalidate: true },
         h('label', { for: 'ct-' + it.uid }, 'זמן מנוחה'), inp,
         h('button', { type: 'submit', class: 'btn primary' }, icon('play'), 'הפעל'),
-        h('span', { id: 'cth-' + it.uid, class: 'muted small ct-hint' }, 'דקות (2.5), דקות ושניות (2:30), או שניות (45).'), err);
+        h('span', { id: 'cth-' + it.uid, class: 'muted small ct-hint' }, custom ? null : `אנטר בלי להקליד מפעיל ${DEF_REST}. `, 'אפשר לכתוב דקות (2.5), דקות ושניות (2:30), או שניות (45).'), err);
       form.addEventListener('submit', e => {
         e.preventDefault();
-        const s = parseRest(inp.value);
+        const s = parseRest(inp.value.trim() || DEF_REST);
         if (!s) { err.textContent = 'לא הבנתי את הזמן. למשל 2.5 או 2:30.'; inp.focus(); return; }
         go(s);
       });
@@ -1333,13 +1377,14 @@ function renderExercise(it, idx) {
   const sets = h('div', { class: 'sets' }, h('div', { class: 'srow head' + pc, 'aria-hidden': 'true' }, h('span', { style: 'text-align:center' }, 'סט'), h('span', { style: 'text-align:center' }, 'קודם'), h('span', { style: 'text-align:center' }, 'ק״ג'), h('span', { style: 'text-align:center' }, isTimed(it) && prog ? 'שניות' : 'חזרות'), h('span', { style: 'text-align:center' }, 'בוצע'), h('span')));
   it.sets.forEach((s, j) => {
     const inp = (field, label) => h('input', { id: `${field}-${it.uid}-${j}`, type: 'text', inputmode: 'decimal', autocomplete: 'off', dir: 'ltr', value: s[field], 'aria-label': `${label}, סט ${j + 1}, ${it.he}` + (prog && s.tr ? `, יעד ${field === 'r' ? s.tr : fmtN(s.tw)}` : ''), placeholder: '0',
-      oninput: e => { s[field] = e.target.value.replace(/[^\d.,]/g, ''); s.e = true; if (e.target.value !== s[field]) e.target.value = s[field]; saveCurrent(); },
+      oninput: e => { s[field] = e.target.value.replace(/[^\d.,]/g, ''); s.e = true; s.et = Date.now(); if (e.target.value !== s[field]) e.target.value = s[field]; saveCurrent(); },
       onfocus: e => e.target.select() });
     const done = h('button', { class: 'btn icon check' + (s.done ? ' on' : ''), type: 'button', 'aria-pressed': String(!!s.done), 'aria-label': `סט ${j + 1} בוצע`,
       onclick: () => {
-        if (s.done) { s.done = false; s.c = 0; it.msg = null; }
+        if (s.done) { s.done = false; s.c = 0; it.msg = null; delete s.at; }
         else {
           if (!num(s.r)) { toast('כתוב כמה חזרות עשית, ואז סמן בוצע.'); return; }
+          s.at = Date.now();   // when the set was done: the report is ordered by it
           if (prog) onSetDone(it, j); else s.done = true;
           if (it.tsec > 0) startTimer(it, it.tsec);   // the rest chosen for this exercise starts when the set is done
         }
@@ -1353,7 +1398,7 @@ function renderExercise(it, idx) {
     sets.append(h('div', { class: 'srow' + pc + (s.done ? ' done' : '') }, nBtn, pv, inp('w', 'משקל'), inp('r', 'חזרות'), done,
       it.sets.length > 1 ? h('button', { class: 'btn icon', type: 'button', 'aria-label': `מחק סט ${j + 1}`, onclick: () => { it.sets.splice(j, 1); saveCurrent(); render(); } }, icon('x')) : h('span')));
     // Short of the target: offer to finish the missing reps. They are logged but never counted in analysis or learning.
-    const short = prog && s.done && s.tr ? s.tr - (num(s.r) || 0) : 0;
+    const short = prog && s.done && s.tr && (num(s.w) || 0) === (s.tw || 0) ? s.tr - (num(s.r) || 0) : 0;
     if (s.c > 0) {
       sets.append(h('div', { class: 'comp' },
         h('span', null, 'השלמה:'),
@@ -1381,7 +1426,7 @@ function confirmFinish() {
   const filled = S.current.items.reduce((n, it) => n + it.sets.filter(s => (!prog || s.done || s.e) && (num(s.r) > 0 || num(s.w) > 0)).length, 0);
   dialog('לסיים את האימון?', [h('p', { style: 'margin:0' }, prog
     ? `${filled} סטים סומנו כבוצעו או נערכו. סטים שלא סימנת לא ייכנסו לדו״ח.`
-    : `${S.current.items.length} תרגילים, ${filled} סטים עם נתונים. סטים ריקים לא ייכנסו לדו״ח.`)],
+    : `${S.current.items.length} תרגילים, ${filled} סטים עם נתונים. סטים ריקים לא ייכנסו לדו״ח.`), gymField('gym-finish')],
     [{ label: 'סיום והצגת דו״ח', cls: 'primary', fn: finishWorkout }, { label: 'חזרה ליומן', fn: closeModal }]);
 }
 
@@ -1677,17 +1722,47 @@ function defaultRange(it, sets) {
   return [Math.min(r[0], lo0), Math.max(r[1], Math.min(hi0, 20))];
 }
 const e1rm = s => s.w > 0 ? s.w * (1 + s.r / 30) : s.r;
-// How one session of an exercise went: 'hit' (target reached / progressed), 'near' or 'miss'.
+/* Sets with different weights are compared by strength, weight and repetitions together (Epley: load × (1 + reps / 30)).
+   60 kg × 10 asks for the same strength as 65 kg × 7, so fewer repetitions with more weight can still meet the target.
+   In body-weight exercises the body is part of the load (70 kg assumed); in assisted ones the machine's weight takes some of it off. */
+const BW = 70;
+const BODY_RE = /pull-up|chin-up|\bdips?\b(?! machine)|push-up|muscle-up|pistol|bodyweight|inverted row|nordic|glute ham|plank|l-sit|hollow|dead hang|sit-up|leg raise|knee raise|toes to bar|burpee|wall sit|back extension|hyperextension|hip extension/i;
+const enOf = it => (EXBY[it.key] || {}).en || it.en || '';
+const isAssist = it => /assisted/i.test(enOf(it)) || /בסיוע/.test(it.he || '');
+const isBody = it => (enOf(it) ? BODY_RE.test(enOf(it)) : /מתח(?!י)|שכיב(ה|ו)ת סמיכה|מקבילים|פלאנק|תלייה/.test(it.he || ''));
+// Also when only some of the sets have a weight (a lunge without dumbbells, then with them): the body is what they share.
+const bodyAdd = (it, ws) => (isAssist(it) || isBody(it) || (ws.some(w => w > 0) && ws.some(w => !(w > 0))) ? BW : 0);
+const loadOf = (it, w, add) => (isAssist(it) ? Math.max(10, BW - (w || 0)) : add + (w || 0));
+const power = (it, s, add) => { const l = loadOf(it, s.w, add); return !(s.r > 0) ? 0 : l > 0 ? (isTimed(it) ? l * s.r : l * (1 + s.r / 30)) : s.r; };
+const strongest = (it, sets, add) => sets.reduce((b, s) => (!b || power(it, s, add) > power(it, b, add) ? s : b), null);
+const loads = (it, w, tw) => { const add = bodyAdd(it, [w, tw]); return [loadOf(it, w, add), loadOf(it, tw, add)]; };
+// Repetitions with w kg that ask for the same strength as tr repetitions with tw kg.
+function needAt(it, w, tw, tr) {
+  const [l, tl] = loads(it, w, tw); if (l === tl) return tr;
+  return Math.max(1, Math.round(isTimed(it) ? tr * tl / l : 30 * (tl * (1 + tr / 30) / l - 1)));
+}
+const setHit = (it, s) => s.r >= needAt(it, s.w, s.ow || 0, s.ot);
+// How much of its target a set reached (1 = all of it), in repetitions at the target's weight.
+function setRatio(it, s) {
+  const [l, tl] = loads(it, s.w, s.ow || 0); if (!(s.r > 0)) return 0;
+  return l === tl ? s.r / s.ot : isTimed(it) ? l * s.r / (tl * s.ot) : Math.max(0, 30 * (l * (1 + s.r / 30) / tl - 1)) / s.ot;
+}
+const heavier = (it, s) => { const [l, tl] = loads(it, s.w, s.ow || 0); return s.ot > 0 && l > tl; };
+const tooHeavy = (it, s) => heavier(it, s) && s.r < needAt(it, s.w, s.ow || 0, s.ot) * .6;
+// How one session of an exercise went: 'hit' (target reached / progressed), 'near' or 'miss'. Against the targets if there were any,
+// and against the session before: a stronger set than last time counts in favour, and choosing more weight is not a failure.
 function outcome(item, prev) {
-  const T = item.sets.filter(s => s.ot);
+  const T = item.sets.filter(s => s.ot).map(s => (!prev && !(s.ow > 0) ? { ...s, ow: s.w } : s));   // first time: any weight was fine
+  let o = null;
   if (T.length) {
-    const ratio = T.reduce((a, s) => a + Math.min(1.2, s.r / s.ot) * ((s.ow || 0) > 0 && s.w < s.ow ? s.w / s.ow : 1), 0) / T.length;
-    return T.every(s => s.r >= s.ot && s.w >= (s.ow || 0)) ? 'hit' : ratio >= .9 ? 'near' : 'miss';
+    const rs = T.map(s => setRatio(item, s)), avg = rs.reduce((a, x) => a + Math.min(1.2, x), 0) / rs.length;
+    o = T.every(s => setHit(item, s)) || (avg >= 1 && Math.min(...rs) >= .85) ? 'hit' : avg >= .9 || (avg >= .6 && T.some(s => heavier(item, s))) ? 'near' : 'miss';
   }
-  if (!prev) return 'near';
-  const b = Math.max(...item.sets.map(e1rm)), pb = Math.max(...prev.sets.map(e1rm));
-  const tot = item.sets.reduce((a, s) => a + s.r, 0), ptot = prev.sets.reduce((a, s) => a + s.r, 0);
-  return b > pb * 1.005 || (b >= pb * .995 && tot > ptot) ? 'hit' : b >= pb * .985 ? 'near' : 'miss';
+  if (!prev) return o || 'near';
+  const add = bodyAdd(item, [...item.sets, ...prev.sets].map(s => s.w)), top = x => power(item, strongest(item, x.sets, add), add), maxW = x => Math.max(...x.sets.map(s => loadOf(item, s.w, add)));
+  const b = top(item), pb = top(prev), tot = item.sets.reduce((a, s) => a + s.r, 0), ptot = prev.sets.reduce((a, s) => a + s.r, 0);
+  if (o) return b > pb * 1.005 ? (o === 'miss' ? 'near' : 'hit') : o;
+  return b > pb * 1.005 || (b >= pb * .995 && tot > ptot) ? 'hit' : b >= pb * (maxW(item) > maxW(prev) ? .9 : .965) ? 'near' : 'miss';
 }
 function sessionsOf(key, before = Infinity) {   // newest first
   const out = []; for (const w of S.history) { if (w.start >= before) continue; const it = w.items.find(i => i.key === key); if (it) out.push(it); } return out;
@@ -1713,36 +1788,53 @@ function suggest(it, planItem) {
     const lo = range ? range[0] : 8, n = nPlan || 3;
     return { sets: Array.from({ length: n }, () => ({ tw: 0, tr: lo })), note: `פעם ראשונה בתרגיל: בחר משקל שמאפשר בערך ${lo}${timed ? ' שניות' : ' חזרות'} בכל סט.`, newEx: true };
   }
-  const n = nPlan || L.sets.length, base = Array.from({ length: n }, (_, j) => ({ ...(L.sets[j] || L.sets[L.sets.length - 1]) }));
+  const n = nPlan || L.sets.length, good = L.sets.filter(s => s.r > 0), spare = good[good.length - 1] || L.sets[L.sets.length - 1];   // a set without repetitions is no base for a target
+  const base = Array.from({ length: n }, (_, j) => ({ ...(L.sets[j] && L.sets[j].r > 0 ? L.sets[j] : spare) }))
+    .map(s => (tooHeavy(it, s) && !good.every(x => tooHeavy(it, x)) ? { ...s, w: s.ow || 0, r: s.ot, back: true } : s));   // one attempt that was too heavy: back to its target
   const [lo, hi] = range || defaultRange(it, L.sets), step = stepFor(it);
-  const o1 = outcome(L, ss[1]), o2 = ss[1] ? outcome(ss[1], ss[2]) : null;
-  const pace = ` · קצב: ${paceLabel(a)}`;
+  const o1 = outcome(L, ss[1]), o2 = ss[1] ? outcome(ss[1], ss[2]) : null, dir = isAssist(it) ? -1 : 1;   // less help from the machine is progress
+  const past = ss.slice(0, 12).flatMap(x => x.sets), top = ss.length > 1 ? strongest(it, past, bodyAdd(it, past.map(s => s.w))) : null;
+  const pace = ` · קצב: ${paceLabel(a)}` + (top ? ` · השיא שלך: ${top.w > 0 ? fmtN(top.w) + ' ק״ג × ' : ''}${fmtN(top.r)}${timed ? ' שנ׳' : top.w > 0 ? '' : ' חזרות'}` : '');
   const orig = L.sets.some(s => s.ot);
   const same = s => ({ tw: s.w, tr: s.r });
+  const up = base.filter(s => heavier(it, s)), upTo = up.length ? fmtN(dir > 0 ? Math.max(...up.map(s => s.w)) : Math.min(...up.map(s => s.w))) : '';
+  const lead = up.length && L.sets.some(s => s.ow > 0) ? `בפעם הקודמת ${dir > 0 ? 'העלית' : 'עברת'} ל-${upTo} ק״ג, אז ממשיכים משם. ` : '';
   if (o1 === 'miss' && o2 === 'miss' && base.some(s => s.w > 0)) {
-    const sets = base.map(s => s.w > 0 ? { tw: Math.max(0, rw(Math.min(s.w - step, Math.round(s.w * .9 / step) * step))), tr: Math.max(lo, orig ? (L.sets[0].ot || s.r) : s.r) } : same(s));
-    return { sets, note: `היה קשה פעמיים ברצף, אז מורידים מעט משקל כדי להתאושש ולבנות מחדש${pace}` };
+    const sets = base.map(s => s.w > 0 ? { tw: dir < 0 ? rw(s.w + step) : Math.max(0, rw(Math.min(s.w - step, Math.round(s.w * .9 / step) * step))), tr: Math.max(lo, orig ? (L.sets[0].ot || s.r) : s.r) } : same(s));
+    return { sets, note: `היה קשה פעמיים ברצף, אז ${dir > 0 ? 'מורידים מעט משקל' : 'מוסיפים מעט סיוע'} כדי להתאושש ולבנות מחדש${pace}` };
   }
   if (o1 === 'miss') {
-    const sets = base.map((s, j) => { const src = L.sets[j] || L.sets[L.sets.length - 1]; return src.ot ? { tw: src.ow || s.w, tr: src.ot } : same(s); });
-    return { sets, note: `בפעם הקודמת היה קשה, אז חוזרים על אותו יעד${pace}` };
+    // Back to the target that was missed; without targets, back to the stronger workout before it.
+    const B = ss[1], add = B ? bodyAdd(it, [...L.sets, ...B.sets].map(s => s.w)) : 0;
+    const sets = base.map((s, j) => { const src = L.sets[j] || L.sets[L.sets.length - 1]; if (src.ot) return { tw: src.ow || s.w, tr: src.ot };
+      const q = B && (B.sets[j] || B.sets[B.sets.length - 1]); return same(q && power(it, q, add) > power(it, s, add) ? q : s); });
+    return { sets, note: (up.length && orig ? `בפעם הקודמת ${upTo} ק״ג היה כבד מדי, אז חוזרים ליעד שהיה` : orig ? 'בפעם הקודמת היה קשה, אז חוזרים על אותו יעד' : 'האימון הקודם היה חלש מהרגיל, אז חוזרים למה שהצלחת לפניו') + pace };
   }
-  if (a < .7 && o1 === 'near') return { sets: base.map(same), note: `שומרים על אותו יעד עוד אימון, עד שיהיה קל יותר${pace}` };
+  if (base.some(s => s.back)) return { sets: base.map(same), note: `${lead}בסט אחד המשקל היה כבד מדי, אז חוזרים בו ליעד הקודם${pace}` };
+  // Much more weight for only a few repetitions: the strength it showed, brought back to the range the exercise is trained in.
+  if (dir > 0 && !timed && up.length && base.reduce((x, s) => x + s.r, 0) / n < Math.max(3, range ? lo / 2 : 0)) {
+    const b = strongest(it, L.sets, bodyAdd(it, L.sets.map(s => s.w))), o = up[0], R = Math.min(hi, Math.max(lo, o.ot)), add = isBody(it) ? BW : 0;
+    const tw = Math.max(o.ow || 0, Math.floor((power(it, b, add) / (1 + R / 30) - add) / step) * step), tr = Math.min(hi, Math.max(R, needAt(it, tw, b.w, b.r)));
+    return { sets: base.map(() => ({ tw: rw(tw), tr })), note: `הרמת ${upTo} ק״ג, יפה. עם כל כך מעט חזרות קשה להתקדם, אז לפי הכוח שהראית היעד הוא ${tw > 0 ? fmtN(rw(tw)) + ' ק״ג × ' : ''}${tr}${pace}` };
+  }
+  if (a < .7 && o1 === 'near') return { sets: base.map(same), note: `${lead}שומרים על אותו יעד עוד אימון, עד שיהיה קל יותר${pace}` };
   const weighted = base.some(s => s.w > 0);
   if (base.every(s => s.r >= hi)) {
     if (!weighted && !timed) return { sets: base.map(s => ({ tw: 2.5, tr: lo })), note: `הגעת ל-${hi} חזרות בכל הסטים. אפשר להוסיף 2.5 ק״ג (חגורת משקולות או אפוד) ולחזור ל-${lo} חזרות${pace}` };
     if (weighted) {
       const inc = step * (a >= 1.5 ? 2 : 1), only = a < .8 ? 1 : n;
-      const sets = base.map((s, j) => j < only ? { tw: rw(s.w + inc), tr: lo } : { tw: s.w, tr: Math.min(s.r, hi) });
-      return { sets, note: `הגעת ל-${hi} חזרות בכל הסטים, אז מוסיפים ${fmtN(inc)} ק״ג` + (only === 1 && n > 1 ? ' בסט הראשון בלבד' : '') + ` וחוזרים ל-${lo} חזרות${pace}` };
+      // With the new weight: the repetitions that match the strength just shown, inside the range.
+      const sets = base.map((s, j) => { if (j >= only || !(s.w > 0)) return { tw: s.w, tr: Math.min(s.r, hi) }; const tw = Math.max(0, rw(s.w + dir * inc)); return { tw, tr: Math.min(hi, Math.max(lo, needAt(it, tw, s.w, s.r))) }; });
+      const trs = sets.slice(0, only).map(s => s.tr), r0 = Math.min(...trs), r1 = Math.max(...trs);
+      return { sets, note: `${lead}הגעת ל-${hi} ${timed ? 'שניות' : 'חזרות'} בכל הסטים, אז ${dir > 0 ? 'מוסיפים' : 'מורידים מהסיוע'} ${fmtN(inc)} ק״ג` + (only === 1 && n > 1 ? ' בסט הראשון בלבד' : '') + ` ומכוונים ל-${r0 === r1 ? r0 : r0 + '–' + r1} ${timed ? 'שניות' : 'חזרות'}${pace}` };
     }
   }
   const count = a < .8 ? 1 : a < 1.3 ? Math.max(1, Math.ceil(n / 2)) : n;
   let left = count;
   const sets = base.map(s => { if (left > 0 && s.r < hi) { left--; return { tw: s.w, tr: Math.min(hi, s.r + rstep) }; } return same(s); });
   const added = count - left;
-  if (!added) return { sets: base.map(same), note: `שומרים על אותו יעד${pace}` };
-  return { sets, note: `מוסיפים ${timed ? '5 שניות' : 'חזרה'} ב${added === 1 ? 'סט אחד' : '-' + added + ' סטים'}${pace}` };
+  if (!added) return { sets: base.map(same), note: `${lead}שומרים על אותו יעד${pace}` };
+  return { sets, note: `${lead}מוסיפים ${timed ? '5 שניות' : 'חזרה'} ב${added === 1 ? 'סט אחד' : '-' + added + ' סטים'}${pace}` };
 }
 function applySuggestion(it, planItem) {
   const sg = suggest(it, planItem);
@@ -1750,15 +1842,26 @@ function applySuggestion(it, planItem) {
   it.note = sg.note; it.msg = null;
   if (sg.newEx) it.sets.forEach(s => { s.w = planItem && planItem.w ? fmtN(planItem.w) : ''; if (planItem && planItem.w) { s.tw = s.ow = planItem.w; } });
 }
+// A set done with another weight than planned: judged by strength, and the next sets follow the weight that was chosen.
+function otherWeight(it, s, w, r, last, setRest, unit) {
+  const tw = s.tw || 0, t = s.tr, [l, tl] = loads(it, w, tw), up = l > tl, need = needAt(it, w, tw, t), reps = unit || ' חזרות';
+  const kg = w > 0 ? fmtN(w) + ' ק״ג' : 'בלי משקל', plan = `${t}${reps} ${tw > 0 ? 'עם ' + fmtN(tw) + ' ק״ג' : 'בלי משקל'}`;
+  if (r >= need) { setRest(r, w); return { ok: true, text: `${kg} × ${r}${unit}: שווה ליעד או יותר (${plan}). ` + (last ? 'סיימת את התרגיל ביעד.' : `ממשיכים עם ${kg}.`) }; }
+  if (up && r >= need * .6) { setRest(r, w); return { ok: true, text: `עלית ל-${kg} ועשית ${r}${unit}. ליעד (${plan}) היו מספיקות ${need}${reps} במשקל הזה, אז היית קרוב, ועם יותר משקל. ` + (last ? 'בפעם הבאה ממשיכים מהמשקל הזה.' : `ממשיכים עם ${kg}.`) }; }
+  if (up) { setRest(t, tw); return { ok: false, text: `${kg} היה כבד מדי להיום (${r}${unit}). ` + (last ? 'בפעם הבאה נתאים את היעד.' : `בסטים הבאים חוזרים ל-${plan}.`) }; }
+  setRest(r, w); return { ok: false, text: `${kg} × ${r}${unit}: פחות מהיעד (${plan}). ` + (last ? 'נתאים את היעד לפעם הבאה.' : 'ממשיכים ככה בסטים הבאים.') };
+}
 // After a set is marked done: compare to its target and adjust the sets still to come.
 function onSetDone(it, j) {
   const s = it.sets[j]; s.done = true;
   const r = num(s.r) || 0, w = num(s.w) || 0, t = s.tr, step = stepFor(it), timed = isTimed(it), unit = timed ? ' שנ׳' : '';
   const rest = it.sets.filter((x, k) => k > j && !x.done);
   const setRest = (tr, tw) => rest.forEach(x => { x.tr = tr; if (tw != null) x.tw = tw; if (!x.e) { x.r = String(tr); x.w = x.tw > 0 ? fmtN(x.tw) : x.w; } });
-  if (w !== (s.tw || 0)) rest.forEach(x => { x.tw = w; if (!x.e) x.w = w > 0 ? fmtN(w) : ''; });
-  if (!t || !r) { it.msg = null; return; }
-  const a = paceOf(it.key, S.current.start).a, missedBefore = it.sets.some((x, k) => k < j && x.done && num(x.r) < x.tr);
+  // The first time with an exercise any weight is fine: the one chosen becomes the target's weight.
+  if (w > 0 && !(s.tw > 0) && !lastItem(it.key, S.current.start)) { s.tw = s.ow = w; rest.forEach(x => { x.tw = x.ow = w; if (!x.e) x.w = fmtN(w); }); }
+  if (!t || !r) { if (w !== (s.tw || 0)) rest.forEach(x => { x.tw = w; if (!x.e) x.w = w > 0 ? fmtN(w) : ''; }); it.msg = null; return; }
+  if (w !== (s.tw || 0)) { it.msg = otherWeight(it, s, w, r, !rest.length, setRest, unit); return; }
+  const a = paceOf(it.key, S.current.start).a, missedBefore = it.sets.some((x, k) => k < j && x.done && num(x.r) < needAt(it, num(x.w) || 0, x.tw || 0, x.tr));
   if (!rest.length) { it.msg = r >= t ? { ok: true, text: `סיימת את התרגיל ביעד (${r}${unit} מתוך ${t}${unit}).` } : { ok: false, text: `${r}${unit} מתוך ${t}${unit}. נתאים את היעד לפעם הבאה.` }; return; }
   if (r > t) { const tr = t + Math.min(timed ? 10 : 2, r - t); setRest(tr); it.msg = { ok: true, text: `עשית ${r}${unit} מתוך ${t}${unit}, אז מעלים ל-${tr}${unit} בסטים הבאים.` }; return; }
   if (r === t) {
@@ -2229,7 +2332,7 @@ function chooseStart() {
 }
 function startFromPlan(i, prog) {
   const d = S.plan.days[i];
-  S.current = { start: Date.now(), day: { idx: i, name: d.name }, items: d.items.map(pi => {
+  S.current = { start: Date.now(), ...lastGym(), day: { idx: i, name: d.name }, items: d.items.map(pi => {
     const last = lastItem(pi.key), firstReps = (String(pi.reps).match(/\d+/) || [''])[0];
     const sets = Array.from({ length: pi.sets }, (_, j) => { const s = last && (last.it.sets[j] || last.it.sets[last.it.sets.length - 1]); return s ? { w: fmtN(s.w), r: fmtN(s.r) } : { w: pi.w ? fmtN(pi.w) : '', r: firstReps }; });
     return { uid: uid(), key: pi.key, he: pi.he, en: pi.en, cat: pi.cat, tsec: last ? (last.it.tsec || 0) : 0, target: `${pi.sets} סטים של ${pi.reps}` + (pi.w ? ` · ${fmtN(pi.w)} ק״ג` : ''), sets };
@@ -2251,19 +2354,21 @@ function renderReport() {
   const worked = musclesOfWorkout(w);
   if (worked.length) out.push(h('div', null, h('div', { class: 'label', style: 'margin-bottom:6px' }, 'שרירים שעבדו'), h('div', { class: 'mchips' }, worked.map(n => h('span', null, n)))));
   if (w.memo) out.push(h('div', { class: 'memo-box' }, h('b', null, 'הערות לאימון: '), w.memo));
-  out.push(h('div', { class: 'label' }, 'סדר התרגילים'));
+  out.push(h('div', { class: 'label' }, w.items.some(timeSpan) ? 'התרגילים לפי סדר הביצוע' : 'סדר התרגילים'));
   w.items.forEach((it, idx) => {
-    const c = compare(it, w), vol = it.sets.reduce((a, s) => a + s.w * s.r, 0);
+    const c = compare(it, w), vol = it.sets.reduce((a, s) => a + s.w * s.r, 0), span = timeSpan(it);
     out.push(h('section', { class: 'rep-ex' },
       h('div', { class: 'line' }, h('div', { class: 'ex-order' }, h('span', { class: 'ord num', 'aria-label': `תרגיל ${idx + 1}` }, idx + 1), h('div', { class: 'ex-t', style: 'min-width:0' }, exTitle(it, 'h3'))),
-        h('div', { class: 'pills' }, it.sets.some(s => s.ot) ? (() => { const T = it.sets.filter(s => s.ot), hit = T.filter(s => s.r >= s.ot && s.w >= (s.ow || 0)).length;
+        h('div', { class: 'pills' }, it.sets.some(s => s.ot) ? (() => { const T = it.sets.filter(s => s.ot), hit = T.filter(s => setHit(it, s)).length;
           return h('span', { class: 'pill ' + (hit === T.length ? 'good' : hit ? 'mid' : 'down') }, `${hit}/${T.length} סטים ביעד`); })() : null,
           h('span', { class: 'pill ' + c.kind }, c.text))),
-      h('div', { class: 'rep-sets' }, it.sets.map(s => h('span', null, setText(s)))),
+      span ? h('div', { class: 'small muted num' }, 'שעה: ', h('bdi', { dir: 'ltr' }, span)) : null,
+      h('div', { class: 'rep-sets' }, it.sets.map(s => h('span', null, setText(s), s.at ? h('time', { dir: 'ltr', 'aria-label': 'בשעה ' + timeFmt.format(s.at) }, timeFmt.format(s.at)) : null))),
       vol > 0 ? h('div', { class: 'small muted num' }, `נפח: ${Math.round(vol).toLocaleString('he-IL')} ק״ג`) : null,
       it.memo ? h('div', { class: 'memo-box' }, h('b', null, 'הערה: '), it.memo) : null));
   });
-  out.push(h('p', { class: 'muted small', style: 'margin:0' }, 'נפח = משקל × חזרות, מחובר על כל הסטים. ההשוואה היא לסט הכבד ביותר בפעם הקודמת שעשית את התרגיל.'));
+  if (w.gym) out.push(h('div', { class: 'memo-box' }, h('b', null, 'חדר כושר: '), w.gym));
+  out.push(h('p', { class: 'muted small', style: 'margin:0' }, 'נפח = משקל × חזרות, מחובר על כל הסטים. ההשוואה היא לסט החזק ביותר בפעם הקודמת, לפי משקל וחזרות ביחד. סט נחשב ביעד גם עם פחות חזרות, אם המשקל היה גבוה יותר והמאמץ שווה ערך.'));
   const copy = async () => {
     const text = reportText(w);
     try { await navigator.clipboard.writeText(text); toast('הדו״ח הועתק'); }
@@ -2280,7 +2385,7 @@ function renderReport() {
 }
 
 initStore();
-clearRestNotes();   // the app was opened: the rest notification is no longer needed
+appOpened();   // the app was opened: its notifications are no longer needed
 </script>
 
 <script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script>

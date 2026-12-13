@@ -1,5 +1,5 @@
 // Offline support for the installed gym log (scope ./gym/). build-site.ps1 stamps the version, so every rebuild replaces the cache.
-const VERSION = '20261205131423';
+const VERSION = '20261213141625';
 const CACHE = 'gym-' + VERSION;
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', '../firebase-config.js'];
 
@@ -62,7 +62,7 @@ self.addEventListener('push', e => {
     await self.registration.showNotification('זמן המנוחה נגמר', {
       body: info.label ? 'אפשר להתחיל את הסט הבא: ' + info.label : 'אפשר להתחיל את הסט הבא',
       tag: 'rest-timer-' + Date.now(), vibrate: info.vib || [450], icon: './icon-192.png', badge: './icon-192.png',
-      lang: 'he', dir: 'rtl', data: { at: Date.now(), push: true } });
+      lang: 'he', dir: 'rtl', data: { at: Date.now(), push: true, keep: force ? Date.now() + 12000 : 0 } });   // keep: a test, not closed at once by the open app
     return restLog('השרת: נשלחה התראה' + (info.label ? ' (' + info.label + ')' : ''));
   })());
 });
