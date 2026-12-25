@@ -532,6 +532,10 @@ body.has-live .fab { bottom: calc(var(--tabbar-h) + 76px + env(safe-area-inset-b
 .screen-head { display: flex; align-items: center; gap: 12px; }
 .screen-head h1 { font-size: var(--fs-2xl); }
 .screen-head .icon-btn { text-decoration: none; }
+.day-off { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; }
+.day-off .ttl { flex: 1 1 210px; display: grid; gap: 2px; }
+.notice.off-day { display: grid; gap: 8px; border-inline-start: 4px solid var(--muted); }
+.notice.off-day .btn { justify-self: start; }
 .act-link { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); padding: 14px 16px; }
 .act-link:hover { border-color: var(--line-strong); }
 .act-link .ttl { flex: 1; min-width: 0; display: grid; }
@@ -679,6 +683,7 @@ function s(tag, attrs, ...kids) {
 /* Line icons (24 × 24, drawn with the current text colour). */
 const ICONS = {
   home: 'M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z',
+  skipday: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M8 12h8',
   gym: 'M3 12h18M6.5 8v8M9.5 6.5v11M14.5 6.5v11M17.5 8v8',
   run: 'M12.5 5.5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0M7 21l3-5.5 3.5 2.5v4M6 11l3.5-3.5 4 1.2 2.2 3.3H19M10 8.5l-1.2 5 4.7 4.5',
   grid: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
@@ -1252,15 +1257,35 @@ function findFoodFor(entry) {
 /* ---------- day data ---------- */
 function getDay(date) { return state.days[date] || { date, entries: [] }; }
 // A day document holds food entries, steps and aerobic sessions; it is kept while any of them has something.
-const dayHas = d => !!d && ((d.entries && d.entries.length) || d.steps > 0 || (d.cardio && d.cardio.length) || !!d.note);
+const dayHas = d => !!d && ((d.entries && d.entries.length) || d.steps > 0 || (d.cardio && d.cardio.length) || !!d.note || !!d.off);
 function putDay(date, d) {
   // Start from everything the day already has, so fields this version does not know (from a newer version) are never lost.
   const n = { ...d, date, entries: d.entries || [] };
   if (!(n.steps > 0)) delete n.steps;
   if (!(n.cardio && n.cardio.length)) delete n.cardio;
   if (!n.note) delete n.note;   // the day's free-text note
+  if (!n.off) delete n.off;     // left out of the statistics by the person (see setDayOff)
   if (dayHas(n)) state.days[date] = n; else delete state.days[date];
   persist(did('day-' + date));
+}
+/* Leaving a day out of the statistics: a day that was not logged in full would pull the averages down.
+   Only the food counts leave (averages, days on target, analysis, maintenance calories); steps, aerobic and workouts stay. */
+function setDayOff(date, on) {
+  putDay(date, { ...getDay(date), off: !!on }); render();
+  toast(on ? 'היום לא ייספר בסטטיסטיקה' : 'היום חזר לסטטיסטיקה', 'ביטול', () => { putDay(date, { ...getDay(date), off: !on }); render(); });
+}
+const skipTxt = k => (k === 1 ? 'יום אחד הוצא' : k + ' ימים הוצאו');
+function dayOffNotice(date) {
+  return h('div', { class: 'notice off-day', role: 'status' },
+    h('span', null, h('b', null, 'היום הזה לא נספר בסטטיסטיקה. '), 'הוא לא נכנס לממוצעים של השבוע והחודש, לניתוח ולקלוריות התחזוקה. הצעדים, האירובי והאימונים שלו נשארים.'),
+    state.readonly ? null : h('button', { class: 'btn small', type: 'button', onclick: () => setDayOff(date, false) }, icon('chart'), 'להחזיר לחישוב'));
+}
+function dayOffCard(date, t, isToday) {
+  const low = !isToday && t.k < state.profile.kcalTarget * .5;
+  return h('section', { class: 'card day-off' },
+    h('div', { class: 'ttl' }, h('b', null, 'לא נרשם הכול ביום הזה?'),
+      h('span', { class: 'muted small' }, (low ? `נרשמו רק ${f0(t.k)} ${KC}, פחות מחצי מהיעד. ` : '') + 'אפשר להוציא אותו מהסטטיסטיקה, כדי שלא יוריד את הממוצעים.')),
+    h('button', { class: 'btn small', type: 'button', onclick: () => setDayOff(date, true) }, icon('skipday'), 'לא לספור את היום'));
 }
 function setDay(date, entries) { putDay(date, { ...getDay(date), entries }); }
 function setSteps(date, steps) { putDay(date, { ...getDay(date), steps }); }
@@ -1399,6 +1424,7 @@ function renderToday() {
     h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'יום הבא', disabled: isToday, onclick: () => { state.date = addDays(date, 1); render(); } }, icon('next'))
   ));
 
+  if (day.off) out.push(dayOffNotice(date));
   out.push(todayHero(p, t, date, isToday));
 
   // nutrients and insights
@@ -1443,6 +1469,7 @@ function renderToday() {
     }
     out.push(card);
   }
+  if (!day.off && day.entries.length && !state.readonly) out.push(dayOffCard(date, t, isToday));
   out.push(activityLink(date));
   out.push(dayNoteCard(date));
   return out;
@@ -1709,7 +1736,7 @@ function renderOverview() {
   const dayInfo = d => {
     const day = getDay(d), t = totals(day.entries), steps = day.steps || 0, cardio = day.cardio || [];
     const gw = ws ? ws.filter(w => dkeyOf(w.start) === d) : [];
-    return { d, t, logged: day.entries.length > 0, steps, cmin: cardio.reduce((a, c) => a + (c.min || 0), 0),
+    return { d, t, logged: day.entries.length > 0, off: !!day.off, steps, cmin: cardio.reduce((a, c) => a + (c.min || 0), 0),
       ckcal: cardio.reduce((a, c) => a + cardioKcal(c, p.weight), 0), skcal: steps ? stepsBurn(steps, p).kcal : 0,
       gw, gkcal: gw.reduce((a, w) => a + gymKcal(w, p.weight), 0), gvol: gw.reduce((a, w) => a + gymVol(w), 0) };
   };
@@ -1731,6 +1758,7 @@ function renderOverview() {
   const wdf = { format: d => new Intl.DateTimeFormat('he-IL', { weekday: 'narrow' }).format(d) + ' ' + d.getDate() };
   const kcell = r => {
     if (!r.logged) return h('td', { class: 'muted' }, '—');
+    if (r.off) return h('td', { class: 'muted num' }, f0(r.t.k));   // left out of the statistics
     const pct = r.t.k / p.kcalTarget, cls = pct > 1.1 ? 'bad' : pct >= .9 ? 'good' : 'info';
     return h('td', null, h('span', { class: 'chip ' + cls + ' num' }, f0(r.t.k)));
   };
@@ -1741,18 +1769,18 @@ function renderOverview() {
       h('tbody', null, rows.map(r => h('tr', null,
         h('th', { scope: 'row' }, r.d === date ? 'היום' : wdf.format(parseYmd(r.d))),
         kcell(r),
-        h('td', { class: 'num' + (r.logged ? '' : ' muted') }, r.logged ? f0(r.t.p) : '—'),
+        h('td', { class: 'num' + (r.logged && !r.off ? '' : ' muted') }, r.logged ? f0(r.t.p) : '—'),
         h('td', { class: 'num' + (r.steps ? '' : ' muted') }, r.steps ? f0(r.steps) : '—'),
         h('td', { class: 'num' + (r.cmin ? '' : ' muted') }, r.cmin ? f0(r.cmin) + '′' : '—'),
         h('td', { class: 'num' + (r.gw.length ? '' : ' muted') }, r.gw.length ? (r.gvol >= 1000 ? f1(r.gvol / 1000) + 'ט׳' : '✓') : '—')))))),
     (() => {
-      const L = rows.filter(r => r.logged), avgK = L.length ? L.reduce((a, r) => a + r.t.k, 0) / L.length : 0;
+      const L = rows.filter(r => r.logged && !r.off), avgK = L.length ? L.reduce((a, r) => a + r.t.k, 0) / L.length : 0, sk = rows.filter(r => r.logged && r.off).length;
       const tSteps = rows.reduce((a, r) => a + r.steps, 0), tC = rows.reduce((a, r) => a + r.cmin, 0), nG = rows.reduce((a, r) => a + r.gw.length, 0);
       return h('p', { class: 'small', style: 'margin:0' }, [
-        L.length ? `ממוצע ${f0(avgK)} ${KC} ביום ב-${L.length} ימים שנרשמו` : 'לא נרשם אוכל השבוע',
+        L.length ? `ממוצע ${f0(avgK)} ${KC} ביום ב-${L.length} ימים שנרשמו` + (sk ? ` (${skipTxt(sk)} מהחישוב)` : '') : sk ? 'כל הימים שנרשמו השבוע הוצאו מהחישוב' : 'לא נרשם אוכל השבוע',
         `${f0(tSteps)} צעדים`, `${f0(tC)} דק׳ אירובי`, ws ? `${nG} אימוני כוח` : null].filter(Boolean).join(' · ') + '.');
     })(),
-    h('p', { class: 'muted small', style: 'margin:0' }, 'צבע הקלוריות: ירוק כשהיום בטווח של 10% מהיעד, אדום כשהוא מעל.')));
+    h('p', { class: 'muted small', style: 'margin:0' }, 'צבע הקלוריות: ירוק כשהיום בטווח של 10% מהיעד, אדום כשהוא מעל.' + (rows.some(r => r.logged && r.off) ? ' מספר אפור בלי צבע: יום שהוצא מהסטטיסטיקה.' : ''))));
 
   /* weight */
   const wl = (state.weights || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
@@ -1801,7 +1829,9 @@ function energyEstimate(weeks) {
   const dates = start <= end ? rangeDates(start, end) : [], N = dates.length;
 
   // Food: logged days in the window. A day with under half the usual amount was probably not logged in full.
-  const kc = dates.filter(d => state.days[d] && (state.days[d].entries || []).length).map(d => totals(state.days[d].entries).k);
+  // Days the person left out of the statistics (not logged in full) are not counted at all.
+  const withFood = dates.filter(d => state.days[d] && (state.days[d].entries || []).length), skipped = withFood.filter(d => state.days[d].off).length;
+  const kc = withFood.filter(d => !state.days[d].off).map(d => totals(state.days[d].entries).k);
   const med = kc.length ? kc.slice().sort((a, b) => a - b)[Math.floor(kc.length / 2)] : 0;
   const fullK = kc.filter(k => k >= med * 0.5), n = fullK.length;
   const mI = n ? enMean(fullK) : 0, sdI = n > 1 ? enSd(fullK) : 0;
@@ -1847,7 +1877,7 @@ function energyEstimate(weeks) {
   if (N < 14) need.push(`עוד ${14 - N} ימים של נתונים (יש ${N} מתוך 14 לפחות)`);
   if (n < 7) need.push(`עוד ${7 - n} ${7 - n === 1 ? 'יום' : 'ימים'} עם רישום אוכל מלא (יש ${n} מתוך 7 לפחות)`);
   if (!fit) need.push(pts.length < 3 ? `עוד ${3 - pts.length} ${3 - pts.length === 1 ? 'שקילה' : 'שקילות'} (צריך 3 לפחות)` : 'שקילות שמתפרסות על 10 ימים לפחות (בינתיים ' + span + ')');
-  const res = { start, end, more, N, n, partial: kc.length - n, mI, sdI, pts, fit, act, formula: calc(p), need };
+  const res = { start, end, more, N, n, partial: kc.length - n, skipped, mI, sdI, pts, fit, act, formula: calc(p), need };
   if (need.length) return res;
   const tdee = mI - RHO * fit.b;
   const vIntake = (sdI ** 2 / n) * Math.max(0, 1 - n / N) + (LOG_ERR * mI) ** 2 / n;
@@ -1949,7 +1979,7 @@ function renderEnergy() {
     h('h2', { id: 'en-data' }, 'על מה החישוב מבוסס'),
     h('div', { class: 'ov-grid' },
       h('div', { class: 'ov-box' }, h('span', { class: 'ov-l' }, 'תקופה'), h('b', { class: 'num' }, `${e.N} ימים`), h('span', { class: 'muted small num' }, `${dfShort.format(parseYmd(e.start))}–${dfShort.format(parseYmd(e.end))}`)),
-      h('div', { class: 'ov-box' }, h('span', { class: 'ov-l' }, 'אכלת בממוצע'), h('b', { class: 'num' }, f0(r10(e.mI))), h('span', { class: 'muted small num' }, `${KC} ביום, ${e.n} ימים מלאים` + (e.partial ? ` (${e.partial} חלקיים לא נספרו)` : ''))),
+      h('div', { class: 'ov-box' }, h('span', { class: 'ov-l' }, 'אכלת בממוצע'), h('b', { class: 'num' }, f0(r10(e.mI))), h('span', { class: 'muted small num' }, `${KC} ביום, ${e.n} ימים מלאים` + (e.partial || e.skipped ? ` (${[e.partial ? (e.partial === 1 ? 'יום חלקי אחד' : e.partial + ' ימים חלקיים') : '', e.skipped ? (e.skipped === 1 ? 'יום אחד שהוצא מהחישוב' : e.skipped + ' ימים שהוצאו מהחישוב') : ''].filter(Boolean).join(' ו').replace(/ ו(\d)/, ' ו-$1')} ${e.partial + e.skipped === 1 ? 'לא נספר' : 'לא נספרו'})` : ''))),
       h('div', { class: 'ov-box' }, h('span', { class: 'ov-l' }, 'מגמת המשקל'), h('b', { class: 'num' }, `${e.fit.b > 0 ? '+' : e.fit.b < 0 ? '−' : ''}${f1(Math.abs(e.fit.b * 7))} ק"ג`), h('span', { class: 'muted small num' }, `בשבוע (${pm(f1(t95(e.fit.nEff - 2) * e.fit.se * 7))}), ${e.fit.n} שקילות`)),
       h('div', { class: 'ov-box' }, h('span', { class: 'ov-l' }, 'פעילות'), h('b', { class: 'num' }, f0(r10(e.act.total))), h('span', { class: 'muted small num' }, `${KC} ביום בממוצע`))),
     e.pts.length >= 2 ? weightChart(e.pts, { a: e.fit.a, b: e.fit.b, start: e.start }) : null,
@@ -2005,18 +2035,20 @@ function buildReport(from, to) {
   const fmtDate = d => DOW[parseYmd(d).getDay()] + ' ' + dfLong.format(parseYmd(d));
   const time = ts => new Date(ts).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
   const gymByDay = {}; for (const w of ws) { const d = dkeyOf(w.start); if (d >= from && d <= to) (gymByDay[d] = gymByDay[d] || []).push(w); }
-  let logged = 0, kSum = 0, pSum = 0, stepsSum = 0, stepsDays = 0, cMin = 0, nGym = 0, gVol = 0;
+  let logged = 0, skipped = 0, kSum = 0, pSum = 0, stepsSum = 0, stepsDays = 0, cMin = 0, nGym = 0, gVol = 0;
   const dayBlocks = [];
   for (const d of dates) {
     const day = state.days[d], gw = (gymByDay[d] || []).sort((a, b) => a.start - b.start);
     if (!day && !gw.length) continue;
     const entries = day ? day.entries : [], t = totals(entries);
-    if (entries.length) { logged++; kSum += t.k; pSum += t.p; }
+    if (entries.length && day.off) skipped++;   // left out of the statistics: listed, not averaged
+    else if (entries.length) { logged++; kSum += t.k; pSum += t.p; }
     if (day && day.steps) { stepsSum += day.steps; stepsDays++; }
     const cardio = (day && day.cardio) || []; cMin += cardio.reduce((a, c) => a + (c.min || 0), 0);
     let b = `<section class="day"><h3>${esc(fmtDate(d))}</h3>`;
     if (entries.length) {
       b += `<p class="sum">אכלת <b>${f0(t.k)}</b> מתוך ${f0(p.kcalTarget)} ${KC} · חלבון <b>${f0(t.p)}</b> מתוך ${f0(p.proteinTarget)} ${GR} · פחמימות ${f0(t.c)} ${GR} · שומן ${f0(t.f)} ${GR}</p>`;
+      if (day.off) b += '<p class="muted">היום הזה לא נספר בממוצעים, כי סומן שלא נרשם בו הכול.</p>';
       b += '<table><thead><tr><th>ארוחה</th><th>מאכל</th><th>כמות</th><th>' + KC + '</th><th>חלבון</th><th>הערה</th></tr></thead><tbody>';
       for (const m of MEALS) for (const e of entries.filter(x => x.meal === m.id))
         b += `<tr><td>${esc(m.name)}</td><td>${esc(e.name)}</td><td>${esc(amountText(e))}</td><td>${f0(entryKcal(e))}</td><td>${f1(entryProt(e))}</td><td>${esc(e.memo || '')}</td></tr>`;
@@ -2047,7 +2079,7 @@ table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}th,td{text
 ol{margin:4px 0;padding-inline-start:22px}.sum{margin:0 0 4px}@media print{body{padding:0}.day{break-inside:avoid}}</style></head><body>
 <h1>דו״ח צלחת</h1><p class="muted">${esc(p.name || 'משתמש')} · ${esc(fmtDate(from))} עד ${esc(fmtDate(to))} · הופק ${esc(new Date().toLocaleString('he-IL'))}</p>
 <h2>סיכום</h2><div class="grid">
-<div class="box">ימים שנרשם בהם אוכל<b>${logged}</b></div>
+<div class="box">ימים שנרשם בהם אוכל<b>${logged}</b>${skipped ? `<span class="muted">ועוד ${skipped} שהוצאו מהחישוב</span>` : ''}</div>
 <div class="box">ממוצע קלוריות ביום<b>${logged ? f0(kSum / logged) : '—'}</b><span class="muted">יעד ${f0(p.kcalTarget)}</span></div>
 <div class="box">ממוצע חלבון ביום<b>${logged ? f0(pSum / logged) + ' ' + GR : '—'}</b><span class="muted">יעד ${f0(p.proteinTarget)} ${GR}</span></div>
 <div class="box">שינוי במשקל<b>${wChange}</b></div>
@@ -2390,13 +2422,14 @@ function analyze(dates, daysMap) {
     const entries = (daysMap[date] && daysMap[date].entries) || [];
     const meals = { b: 0, l: 0, d: 0, s: 0 };
     entries.forEach(e => { meals[e.meal] = (meals[e.meal] || 0) + entryKcal(e); });
-    return { date, future: date > today, partial: date === today, logged: entries.length > 0, t: totals(entries), meals, entries,
+    return { date, future: date > today, partial: date === today, logged: entries.length > 0, off: !!(daysMap[date] && daysMap[date].off), t: totals(entries), meals, entries,
       steps: (daysMap[date] && daysMap[date].steps) || 0 };
   });
   const S = rows.filter(r => r.steps > 0 && !r.partial);
   const stepsAvg = S.length ? S.reduce((sum, r) => sum + r.steps, 0) / S.length : 0;
   // Today is still in progress, so it stays out of averages and counts.
-  const L = rows.filter(r => r.logged && !r.partial), n = L.length;
+  // Days the person left out of the statistics count nowhere here, like days without logging.
+  const L = rows.filter(r => r.logged && !r.partial && !r.off), n = L.length;
   const avg = {}; NUTR.forEach(k => { avg[k] = n ? L.reduce((s, r) => s + r.t[k], 0) / n : 0; });
   const mealAvg = {}; MEALS.forEach(m => { mealAvg[m.id] = n ? L.reduce((s, r) => s + r.meals[m.id], 0) / n : 0; });
   const foods = {};
@@ -2406,7 +2439,7 @@ function analyze(dates, daysMap) {
   }));
   const totalK = L.reduce((s, r) => s + r.t.k, 0);
   return { rows, logged: L, n, avg, mealAvg, foods: Object.values(foods), totalK, elapsed: rows.filter(r => !r.future && !r.partial).length,
-    todayLogged: rows.some(r => r.partial && r.logged), stepsDays: S.length, stepsAvg, stepsAny: rows.some(r => r.steps > 0) };
+    todayLogged: rows.some(r => r.partial && r.logged), skipped: rows.filter(r => r.off && r.logged && !r.partial).length, stepsDays: S.length, stepsAvg, stepsAny: rows.some(r => r.steps > 0) };
 }
 function periodInsights(an, p, isDemo) {
   const out = [], n = an.n, a = an.avg;
@@ -2474,8 +2507,8 @@ function renderPeriod(kind) {
   if (isDemo) out.push(h('div', { class: 'notice warn demo-badge' }, h('b', null, 'דוגמה:'), ' נתונים מומצאים כדי להראות איך הניתוח נראה. הם לא נשמרים ולא שלך.',
     h('span', { class: 'spacer' }), h('button', { class: 'btn', onclick: () => { state.demo[kind] = false; render(); } }, 'הסתרת הדוגמה')));
   if (!an.n) {
-    out.push(h('section', { class: 'card stack' }, h('h3', null, an.todayLogged ? 'הניתוח יתחיל אחרי היום הראשון' : kind === 'week' ? 'אין רישומים בשבוע הזה' : 'אין רישומים בחודש הזה'),
-      h('p', { class: 'muted', style: 'margin:0' }, an.todayLogged
+    out.push(h('section', { class: 'card stack' }, h('h3', null, an.skipped ? 'כל הימים שנרשמו כאן הוצאו מהסטטיסטיקה' : an.todayLogged ? 'הניתוח יתחיל אחרי היום הראשון' : kind === 'week' ? 'אין רישומים בשבוע הזה' : 'אין רישומים בחודש הזה'),
+      h('p', { class: 'muted', style: 'margin:0' }, an.skipped ? 'אפשר להחזיר יום לחישוב מהמסך "היום" של אותו יום.' : an.todayLogged
         ? 'היום עוד לא נגמר, ולכן הוא לא נכנס לממוצעים. את הניתוח של היום אפשר לראות בכל רגע במסך "היום". מחר יופיעו כאן ממוצעים, גרפים ותובנות.'
         : 'הניתוח מתמלא מהמאכלים שרושמים במסך "היום". אחרי כמה ימים של רישום יופיעו כאן ממוצעים, גרפים ותובנות.'),
       h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#today', style: 'text-decoration:none' }, 'לרישום היום'),
@@ -2495,12 +2528,12 @@ function renderPeriod(kind) {
     tile('ימים ביעד הקלורי', `${onK}/${an.n}`, 'בטווח של ±10%', null),
     tile('ימים עם מספיק חלבון', `${protHit}/${an.n}`, '90% מהיעד ומעלה', null)));
   out.splice(isDemo ? 2 : 1, 0, h('p', { class: 'muted small', style: 'margin:-8px 0 0;text-align:center' },
-    `תועדו ${an.n} מתוך ${an.elapsed} ימים שהסתיימו` + (an.todayLogged ? '. היום לא נכלל כי הוא עוד לא נגמר.' : '.')));
+    `תועדו ${an.n} מתוך ${an.elapsed} ימים שהסתיימו` + (an.skipped ? ` (${skipTxt(an.skipped)} מהחישוב)` : '') + (an.todayLogged ? '. היום לא נכלל כי הוא עוד לא נגמר.' : '.')));
   const ins = periodInsights(an, p, isDemo);
   if (ins.length) out.push(h('section', { class: 'card stack' }, h('h2', null, 'מה עולה מהנתונים'), insightList(ins)));
   out.push(h('section', { class: 'card stack' }, h('h3', null, 'קלוריות ליום'),
     barChart(an.rows, r => r.t.k, p.kcalTarget, 'bar-k', KC, kind),
-    h('p', { class: 'muted small', style: 'margin:0' }, 'הקו המקווקו הוא היעד. ימים בלי רישום מסומנים בנקודה, והיום מופיע בצבע בהיר כי הוא עוד לא נגמר.')));
+    h('p', { class: 'muted small', style: 'margin:0' }, 'הקו המקווקו הוא היעד. ימים בלי רישום מסומנים בנקודה, והיום מופיע בצבע בהיר כי הוא עוד לא נגמר.' + (an.skipped ? ' גם ימים שהוצאו מהסטטיסטיקה מופיעים בצבע בהיר.' : ''))));
   out.push(h('section', { class: 'card stack' }, h('h3', null, 'חלבון ליום'),
     barChart(an.rows, r => r.t.p, p.proteinTarget, 'bar-p', GR, kind)));
   if (an.stepsAny) out.push(stepsSection(an, p, kind));
@@ -2541,8 +2574,10 @@ function renderPeriod(kind) {
       h('div', { class: 'table-wrap' }, h('table', null,
         h('thead', null, h('tr', null, h('th', null, 'יום'), h('th', { class: 'n' }, KC), h('th', { class: 'n' }, 'חלבון'), h('th', { class: 'n' }, 'פחמימות'), h('th', { class: 'n' }, 'שומן'), h('th', { class: 'n' }, 'סיבים'), h('th', { class: 'n' }, 'נתרן'))),
         h('tbody', null, an.rows.filter(r => !r.future).map(r => h('tr', null,
-          h('td', null, DOW[parseYmd(r.date).getDay()] + ' ' + dfShort.format(parseYmd(r.date)) + (r.partial ? ' (עד עכשיו)' : '')),
-          ...(r.logged ? [f0(r.t.k), f0(r.t.p), f0(r.t.c), f0(r.t.f), f0(r.t.fi), f0(r.t.na)].map(v => h('td', { class: 'n' }, v))
+          // The day opens in "היום", where it can be left out of the statistics or brought back.
+          h('td', null, isDemo ? DOW[parseYmd(r.date).getDay()] + ' ' + dfShort.format(parseYmd(r.date)) : h('a', { href: '#today', onclick: () => { state.date = r.date; } }, DOW[parseYmd(r.date).getDay()] + ' ' + dfShort.format(parseYmd(r.date))),
+            r.partial ? ' (עד עכשיו)' : '', r.off && r.logged ? h('span', { class: 'muted small' }, ' · לא נספר') : ''),
+          ...(r.logged ? [f0(r.t.k), f0(r.t.p), f0(r.t.c), f0(r.t.f), f0(r.t.fi), f0(r.t.na)].map(v => h('td', { class: 'n' + (r.off ? ' muted' : '') }, v))
             : [h('td', { class: 'n muted', colspan: 6 }, 'לא נרשם')]))))))));
   }
   return out;
@@ -2589,10 +2624,11 @@ function barChart(rows, get, target, cls, unit, kind, has) {
     if (v == null) { if (!r.future) svg.append(s('circle', { class: 'missing', cx, cy: y(0) - 4, r: 2.5 })); return; }
     const y0 = y(0), y1 = Math.min(y(v), y0 - 2), rr = Math.min(4, bw / 2, (y0 - y1));
     const x0 = cx - bw / 2, x1 = cx + bw / 2;
-    svg.append(s('path', { class: cls + (r.partial ? ' dim' : ''), d: `M${x0},${y0} L${x0},${y1 + rr} Q${x0},${y1} ${x0 + rr},${y1} L${x1 - rr},${y1} Q${x1},${y1} ${x1},${y1 + rr} L${x1},${y0} Z` }));
+    const left = r.off && cls !== 'bar-s';   // left out of the food statistics (steps still count)
+    svg.append(s('path', { class: cls + (r.partial || left ? ' dim' : ''), d: `M${x0},${y0} L${x0},${y1 + rr} Q${x0},${y1} ${x0 + rr},${y1} L${x1 - rr},${y1} Q${x1},${y1} ${x1},${y1 + rr} L${x1},${y0} Z` }));
     const hit = s('rect', { class: 'hit', x: cx - slot / 2, y: padT, width: slot, height: H - padT - padB, tabindex: 0 });
     const show = () => {
-      tip.replaceChildren(h('b', null, DOW[parseYmd(r.date).getDay()] + ' ' + dfShort.format(parseYmd(r.date))), ' · ' + f0(v) + ' ' + unit + (r.partial ? ' (עד עכשיו)' : ''));
+      tip.replaceChildren(h('b', null, DOW[parseYmd(r.date).getDay()] + ' ' + dfShort.format(parseYmd(r.date))), ' · ' + f0(v) + ' ' + unit + (r.partial ? ' (עד עכשיו)' : '') + (left ? ' (לא נספר)' : ''));
       tip.hidden = false; tip.style.left = (cx / W * 100) + '%'; tip.style.top = (y(v) / H * 100 - 2) + '%';
     };
     hit.addEventListener('pointerenter', show); hit.addEventListener('focus', show); hit.addEventListener('click', show);
